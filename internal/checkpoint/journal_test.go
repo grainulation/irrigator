@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -235,5 +236,31 @@ func TestJournalStillRejectsChangedImmutablePlan(t *testing.T) {
 	}
 	if _, err := ReadState(root); err == nil {
 		t.Fatal("journal bypassed admitted-plan validation")
+	}
+}
+
+func TestEnableJournalIfRefusesBeforeMigratingAndMigratesWhenTheFenceHolds(t *testing.T) {
+	root := fixture(t, task("a", 0))
+	before, err := os.ReadFile(filepath.Join(root, "state.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := errors.New("stale fence")
+	if err = EnableJournalIf(root, func(*model.State) error { return stale }); !errors.Is(err, stale) {
+		t.Fatalf("want the precondition's error, got %v", err)
+	}
+	after, _ := os.ReadFile(filepath.Join(root, "state.json"))
+	if !bytes.Equal(before, after) {
+		t.Fatal("a refused precondition still migrated the run")
+	}
+	if _, err = os.Stat(filepath.Join(root, "state.json.bak")); err == nil {
+		t.Fatal("a refused precondition left a backup behind")
+	}
+	if err = EnableJournalIf(root, func(*model.State) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	after, _ = os.ReadFile(filepath.Join(root, "state.json"))
+	if !isJournalCheckpoint(after) {
+		t.Fatal("run was not migrated")
 	}
 }

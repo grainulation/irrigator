@@ -58,28 +58,39 @@ func RequestControl(ctx context.Context, root, kind string, in ControlRequest) (
 	if err != nil {
 		return receipt, err
 	}
-	if prior, ok := preflight.ControlRequests[in.RequestID]; ok {
-		if prior.Digest != digest {
-			return receipt, errors.New("request_id already binds different control arguments")
+	// fences validates a request against one state: a replay of the same request
+	// is fine, a reused ID with other arguments is not, and a new request must
+	// match the inspected run, graph and operation.
+	fences := func(st *model.State) error {
+		if prior, ok := st.ControlRequests[in.RequestID]; ok {
+			if prior.Digest != digest {
+				return errors.New("request_id already binds different control arguments")
+			}
+			return nil
 		}
-	} else {
-		if preflight.RunID != in.ExpectedRunID || preflight.PlanHash != in.ExpectedPlanHash || preflight.GraphRevision != in.ExpectedRevision {
-			return receipt, errors.New("run or graph identity changed; inspect before requesting control")
+		if st.RunID != in.ExpectedRunID || st.PlanHash != in.ExpectedPlanHash || st.GraphRevision != in.ExpectedRevision {
+			return errors.New("run or graph identity changed; inspect before requesting control")
 		}
-		if len(preflight.ControlRequests) >= maxControlRequests {
-			return receipt, errors.New("control request receipt capacity exhausted")
+		if len(st.ControlRequests) >= maxControlRequests {
+			return errors.New("control request receipt capacity exhausted")
 		}
 		if kind == "cancel_cell" {
-			row := preflight.Tasks[in.Cell]
+			row := st.Tasks[in.Cell]
 			if row == nil || row.OperationID != in.OperationID {
-				return receipt, errors.New("cell operation changed; inspect before cancelling")
+				return errors.New("cell operation changed; inspect before cancelling")
 			}
 		}
+		return nil
+	}
+	if err := fences(preflight); err != nil {
+		return receipt, err
 	}
 	// Migration is authorized only after request validation. It takes the normal
 	// state/authority locks itself; the transaction below rechecks all fences.
 	// Its schema-3 marker prevents older writers dropping request receipts.
-	if err := checkpoint.EnableJournal(root); err != nil {
+	// The fences are checked again under the migration's own lock, so a request
+	// that lost a race to a concurrent change is refused before the run is migrated.
+	if err := checkpoint.EnableJournalIf(root, fences); err != nil {
 		return receipt, err
 	}
 	err = (checkpoint.FileCheckpointStore{Root: root}).Update(ctx, checkpoint.CheckpointUpdateOptions{}, func(s *model.State) error {
