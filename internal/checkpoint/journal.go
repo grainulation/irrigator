@@ -226,12 +226,12 @@ func readPlainCheckpoint(root string, raw []byte) (*model.State, error) {
 // sharePlan lets the returned state share its plan and event details with the
 // cache entry (see cloneSharingPlan). Only Update and the prewarm, which discards
 // the state, pass true; anything that hands a state to a reader passes false.
-func readJournalModelWithBase(root string, raw []byte, sharePlan bool) (*model.State, *model.State, error) {
+func readJournalModelWithBase(root string, raw []byte, sharePlan, nonblock bool) (*model.State, *model.State, error) {
 	in, err := loadJournalInputs(root, raw)
 	if err != nil {
 		return nil, nil, err
 	}
-	return decodeJournalInputs(root, in, sharePlan)
+	return decodeJournalInputsMode(root, in, sharePlan, nonblock)
 }
 
 // journalInputs are the committed bytes of one journal generation, read while
@@ -263,6 +263,13 @@ func loadJournalInputs(root string, raw []byte) (journalInputs, error) {
 // decodeJournalInputs verifies, replays and validates inputs read by
 // loadJournalInputs. It needs no state lock.
 func decodeJournalInputs(root string, in journalInputs, sharePlan bool) (*model.State, *model.State, error) {
+	return decodeJournalInputsMode(root, in, sharePlan, false)
+}
+
+// decodeJournalInputsMode is decodeJournalInputs; with nonblock it fails with
+// EWOULDBLOCK instead of waiting when another goroutine holds the commit cache,
+// as a non-blocking transaction does for its file locks.
+func decodeJournalInputsMode(root string, in journalInputs, sharePlan, nonblock bool) (*model.State, *model.State, error) {
 	clone := cloneCheckpoint
 	if sharePlan {
 		clone = cloneSharingPlan
@@ -285,7 +292,13 @@ func decodeJournalInputs(root string, in journalInputs, sharePlan bool) (*model.
 	if err != nil {
 		return nil, nil, err
 	}
-	committedCache.Lock()
+	if nonblock {
+		if !committedCache.TryLock() {
+			return nil, nil, syscall.EWOULDBLOCK
+		}
+	} else {
+		committedCache.Lock()
+	}
 	defer committedCache.Unlock()
 	prior, ok := committedCache.entries[key]
 	// Replay and validation work on a copy that shares the plan and event details
@@ -553,13 +566,13 @@ func CheckpointStorageFiles(root string) (map[string]bool, error) {
 // readCheckpointForUpdate returns the validated state for the caller to change,
 // the raw commit marker and, for a journal checkpoint, a read-only base equal to
 // the state before the change (nil when none is retained).
-func readCheckpointForUpdate(root string) (*model.State, []byte, *model.State, error) {
+func readCheckpointForUpdate(root string, nonblock bool) (*model.State, []byte, *model.State, error) {
 	b, err := readBoundedCheckpoint(filepath.Join(root, "state.json"), stateReadLimit)
 	if err != nil {
 		return nil, nil, nil, err
 	}
 	if isJournalCheckpoint(b) {
-		s, base, readErr := readJournalModelWithBase(root, b, true)
+		s, base, readErr := readJournalModelWithBase(root, b, true, nonblock)
 		return s, b, base, readErr
 	}
 	s, err := readPlainCheckpoint(root, b)
@@ -761,7 +774,13 @@ func publishJournalUpdate(root string, raw []byte, before, after *model.State) e
 
 // EnableJournal migrates an inactive or active run under the normal transaction
 // authority/lock gates, preserving a complete original JSON checkpoint backup.
-func EnableJournal(root string) error {
+func EnableJournal(root string) error { return EnableJournalIf(root, nil) }
+
+// EnableJournalIf is EnableJournal with a precondition that runs on the state read
+// under the same lock the migration holds, so a caller's fence cannot go stale
+// between its own check and the migration. A precondition error aborts before
+// anything is written. It is not called for a run that is already a journal.
+func EnableJournalIf(root string, precondition func(*model.State) error) error {
 	if err := RejectQuarantinedRun(root); err != nil {
 		return err
 	}
@@ -770,12 +789,17 @@ func EnableJournal(root string) error {
 		return err
 	}
 	defer Unlock(lock)
-	s, raw, _, err := readCheckpointForUpdate(root)
+	s, raw, _, err := readCheckpointForUpdate(root, false)
 	if err != nil {
 		return err
 	}
 	if isJournalCheckpoint(raw) {
 		return nil
+	}
+	if precondition != nil {
+		if err = precondition(s); err != nil {
+			return err
+		}
 	}
 	if err = ValidateCampaignAuthority(root, s.Plan, false); err != nil {
 		return err

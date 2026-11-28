@@ -3,10 +3,13 @@ package checkpoint
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/grainulation/irrigator/internal/model"
 )
@@ -128,5 +131,99 @@ func TestReviewJournalWarmCacheComparesSnapshotSequence(t *testing.T) {
 	}
 	if _, err := ReadState(root); err == nil {
 		t.Fatal("warm cache accepted a marker whose snapshot_sequence changed")
+	}
+}
+
+func withDefaultVerifyMode(t *testing.T) {
+	t.Helper()
+	prior := journalVerifyMode
+	journalVerifyMode = ""
+	t.Cleanup(func() { journalVerifyMode = prior })
+}
+
+func lastEventDetail(t *testing.T, s *model.State) map[string]any {
+	t.Helper()
+	d, ok := s.Events[len(s.Events)-1].Detail.(map[string]any)
+	if !ok {
+		t.Fatalf("last event detail is %T", s.Events[len(s.Events)-1].Detail)
+	}
+	return d
+}
+
+// A callback that writes through an event detail it shares with the commit cache
+// and then fails must not leave the write in the cache, even without the deep
+// guard of the dual verify mode.
+func TestReviewFailedCallbackCannotPoisonTheCommitCache(t *testing.T) {
+	withDefaultVerifyMode(t)
+	root := journalFixture(t)
+	store := FileCheckpointStore{Root: root}
+	if err := store.Update(context.Background(), CheckpointUpdateOptions{}, func(s *model.State) error {
+		s.Event("note", "", map[string]any{"k": "v"})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	boom := errors.New("boom")
+	if err := store.Update(context.Background(), CheckpointUpdateOptions{}, func(s *model.State) error {
+		lastEventDetail(t, s)["k"] = "poisoned"
+		return boom
+	}); !errors.Is(err, boom) {
+		t.Fatal(err)
+	}
+	s, err := ReadState(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := lastEventDetail(t, s)["k"]; got != "v" {
+		t.Fatalf("an aborted callback's write reached later readers: %v", got)
+	}
+}
+
+func TestReviewPanickingCallbackCannotPoisonTheCommitCache(t *testing.T) {
+	withDefaultVerifyMode(t)
+	root := journalFixture(t)
+	store := FileCheckpointStore{Root: root}
+	if err := store.Update(context.Background(), CheckpointUpdateOptions{}, func(s *model.State) error {
+		s.Event("note", "", map[string]any{"k": "v"})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	func() {
+		defer func() { _ = recover() }()
+		_ = store.Update(context.Background(), CheckpointUpdateOptions{}, func(s *model.State) error {
+			lastEventDetail(t, s)["k"] = "poisoned"
+			panic("boom")
+		})
+	}()
+	s, err := ReadState(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := lastEventDetail(t, s)["k"]; got != "v" {
+		t.Fatalf("a panicking callback's write reached later readers: %v", got)
+	}
+}
+
+// A non-blocking transaction must not wait for another goroutine that holds the
+// commit cache while it replays.
+func TestReviewNonblockingUpdateDoesNotWaitOnTheCommitCache(t *testing.T) {
+	root := journalFixture(t)
+	store := FileCheckpointStore{Root: root}
+	committedCache.Lock()
+	done := make(chan error, 1)
+	go func() {
+		done <- store.Update(context.Background(), CheckpointUpdateOptions{Nonblocking: true}, func(*model.State) error { return nil })
+	}()
+	var err error
+	select {
+	case err = <-done:
+	case <-time.After(5 * time.Second):
+		committedCache.Unlock()
+		t.Fatal("a non-blocking update waited on the commit cache")
+	}
+	committedCache.Unlock()
+	if !errors.Is(err, syscall.EWOULDBLOCK) {
+		t.Fatalf("want EWOULDBLOCK, got %v", err)
 	}
 }

@@ -206,11 +206,16 @@ func guardSharedState(root string, base *model.State) func() error {
 		}
 		// The write already reached the cached copy: drop it so no later commit
 		// in this process starts from the changed data.
-		if key, err := filepath.Abs(root); err == nil {
-			committedCache.Lock()
-			delete(committedCache.entries, key)
-			committedCache.Unlock()
-		}
+		evictCommitted(root)
 		return errors.New("checkpoint callback mutated the shared plan or an existing event's detail; both are immutable once committed")
+	}
+}
+
+// evictCommitted drops the run's entry from the in-process commit cache.
+func evictCommitted(root string) {
+	if key, err := filepath.Abs(root); err == nil {
+		committedCache.Lock()
+		delete(committedCache.entries, key)
+		committedCache.Unlock()
 	}
 }

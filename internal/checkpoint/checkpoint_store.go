@@ -65,7 +65,9 @@ func (f FileCheckpointStore) Update(ctx context.Context, options CheckpointUpdat
 		return err
 	}
 	phasetrace.Emit("ckpt", "upd_enter", "")
-	prewarmJournal(f.Root)
+	if !options.Nonblocking {
+		prewarmJournal(f.Root) // an optimisation that may wait on the commit cache
+	}
 	phasetrace.Emit("ckpt", "upd_prewarmed", "")
 	waitStart := time.Now()
 	lock, err := FileLock(filepath.Join(f.Root, "state.lock"), options.Nonblocking)
@@ -86,11 +88,23 @@ func (f FileCheckpointStore) Update(ctx context.Context, options CheckpointUpdat
 	if err := RejectQuarantinedRun(f.Root); err != nil {
 		return err
 	}
-	s, raw, base, err := readCheckpointForUpdate(f.Root)
+	s, raw, base, err := readCheckpointForUpdate(f.Root, options.Nonblocking)
 	if err != nil {
 		return err
 	}
 	phasetrace.Emit("ckpt", "upd_read", "")
+	// The guard snapshots before anything else touches the shared state, and a
+	// deferred check covers every early return and a panic in the callback.
+	sharedGuard := guardSharedState(f.Root, base)
+	entered, returned := false, false
+	defer func() {
+		if !returned {
+			_ = sharedGuard()
+			if entered {
+				evictCommitted(f.Root) // the callback panicked
+			}
+		}
+	}()
 	if err := ValidateCampaignAuthority(f.Root, s.Plan, options.Nonblocking); err != nil {
 		return err
 	}
@@ -106,8 +120,10 @@ func (f FileCheckpointStore) Update(ctx context.Context, options CheckpointUpdat
 	if before == nil {
 		before = cloneCheckpoint(s)
 	}
-	sharedGuard := guardSharedState(f.Root, base)
-	if err := fn(s); err != nil {
+	entered = true
+	err = fn(s)
+	returned = true
+	if err != nil {
 		if gerr := sharedGuard(); gerr != nil {
 			return gerr
 		}
@@ -115,6 +131,11 @@ func (f FileCheckpointStore) Update(ctx context.Context, options CheckpointUpdat
 			checkpointNoops.Add(1)
 			return nil
 		}
+		// A callback that failed may have written through the plan or event
+		// details it shares with the commit cache before it failed. The deep check
+		// above runs only in the dual verify mode, so drop the cached entry: the
+		// next read replays from disk, which holds only committed data.
+		evictCommitted(f.Root)
 		return err
 	}
 	// The guard runs before anything that can return early: a callback that wrote
