@@ -155,7 +155,6 @@ func (e *Evaluator) evaluate(ctx context.Context, snap runSnapshot) Envelope {
 	}
 
 	e.mu.Lock()
-	defer e.mu.Unlock()
 	now = e.opts.clock.Now()
 	readings := make([]Reading, 0, len(e.entries))
 	for _, en := range e.entries {
@@ -168,6 +167,9 @@ func (e *Evaluator) evaluate(ctx context.Context, snap runSnapshot) Envelope {
 			st.observeEffective(eff)
 		}
 	}
+	e.mu.Unlock()
+	// The status sidecar is written outside the lock, so a slow or stalled
+	// filesystem delays only this evaluation and never the sensors' refreshes.
 	e.status.observe(now, eff, snap, e.opts.workers)
 	return eff
 }
@@ -363,9 +365,10 @@ func (e *Evaluator) filter(s *model.State, ready []string, snap runSnapshot, slo
 	if !env.AllowRemote {
 		remoteFree = 0
 	}
+	totalFree := env.MaxTotalSlots - snap.localBusy - snap.remoteBusy
 	var admitted []string
 	for _, id := range ready {
-		if len(admitted) >= slots || (localFree <= 0 && remoteFree <= 0) {
+		if len(admitted) >= slots || (localFree <= 0 && remoteFree <= 0) || totalFree <= 0 {
 			break
 		}
 		if t, declared := e.tier(s, id); declared && t > env.ModelTier {
@@ -374,10 +377,12 @@ func (e *Evaluator) filter(s *model.State, ready []string, snap runSnapshot, slo
 		if e.locality(s, id) == local {
 			if localFree > 0 {
 				localFree--
+				totalFree--
 				admitted = append(admitted, id)
 			}
 		} else if remoteFree > 0 {
 			remoteFree--
+			totalFree--
 			admitted = append(admitted, id)
 		}
 	}

@@ -331,7 +331,7 @@ func (b *breaker) sample(context.Context, runSnapshot) Reading {
 		if keep < 1 {
 			keep = 1 // half-open: one probe slot
 		}
-		out.MaxLocalSlots, out.maxRemoteSlots, out.severity, out.Reason = keep, keep, soft, why+fmt.Sprintf(": shedding to %d slots", keep)
+		out.maxTotalSlots, out.severity, out.Reason = keep, soft, why+fmt.Sprintf(": shedding to %d slots", keep)
 	}
 	return out
 }

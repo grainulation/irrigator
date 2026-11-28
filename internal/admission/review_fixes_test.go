@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -309,5 +310,23 @@ func TestARefreshEndsItsFlightWhenItStoresTheReading(t *testing.T) {
 	e.mu.Unlock()
 	if !have || inflight {
 		t.Fatalf("after a refresh: have=%v inflight=%v, want a stored reading and no flight", have, inflight)
+	}
+}
+
+// A FIFO placed where a sidecar file is read must not stall the reader.
+func TestReadSidecarDoesNotBlockOnAFifo(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "override.json")
+	if err := syscall.Mkfifo(path, 0o600); err != nil {
+		t.Skip("mkfifo unavailable:", err)
+	}
+	done := make(chan error, 1)
+	go func() { _, err := readSidecar(path); done <- err }()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("a FIFO was read as a file")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("reading a FIFO blocked")
 	}
 }

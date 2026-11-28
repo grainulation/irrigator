@@ -159,3 +159,19 @@ func TestEvaluateReturnsWithinTheCallerContext(t *testing.T) {
 		t.Fatalf("a cancelled context restricted the run: %+v", env)
 	}
 }
+
+// A total cap bounds local and remote tasks together: with two slots left in
+// total, a mix of local and remote ready tasks starts two, not one of each
+// locality's separate allowance.
+func TestAdmitTotalCapBoundsLocalAndRemoteTogether(t *testing.T) {
+	s := newFake("breaker")
+	r := OpenReading("breaker")
+	r.maxTotalSlots, r.Reason = 2, "failures"
+	s.set(r)
+	e := filterEval(newFakeClock(), 4, s)
+	ready := []string{"l1", "r1", "l2", "r2"}
+	got, _ := e.Admit(tasks(ready...), ready, map[string]bool{}, 4)
+	if len(got) != 2 {
+		t.Fatalf("admitted %v, want exactly 2 under a total cap of 2", got)
+	}
+}

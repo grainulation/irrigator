@@ -35,7 +35,7 @@ type overrideFile struct {
 
 func (o *override) sample(_ context.Context, _ runSnapshot) Reading {
 	r := OpenReading(o.sensorName())
-	raw, err := os.ReadFile(o.path)
+	raw, err := readSidecar(o.path)
 	if os.IsNotExist(err) {
 		return r
 	}

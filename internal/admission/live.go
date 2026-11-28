@@ -36,7 +36,7 @@ func readLive(root string) (Status, bool) {
 	if !probeLock(filepath.Join(root, "controller.lock")) {
 		return Status{}, false
 	}
-	raw, err := os.ReadFile(filepath.Join(root, StatusFile))
+	raw, err := readSidecar(filepath.Join(root, StatusFile))
 	if err != nil {
 		return Status{}, false
 	}

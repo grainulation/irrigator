@@ -240,7 +240,7 @@ func TestBreakerIgnoresABriefBadPatchAndSmallSamples(t *testing.T) {
 	b.observeOutcomes(fail(2), clk.Now())
 	for i := 0; i < 5; i++ {
 		clk.Advance(10 * time.Second)
-		if got := b.sample(context.Background(), runSnapshot{}); got.MaxLocalSlots != Unlimited || got.hold != holdNone {
+		if got := b.sample(context.Background(), runSnapshot{}); got.maxTotalSlots != Unlimited || got.hold != holdNone {
 			t.Fatalf("a brief bad patch shed capacity: %+v", got)
 		}
 	}
@@ -260,8 +260,8 @@ func TestBreakerShedsSlotsBeforeTrippingAndRecoversWhenTheRateFalls(t *testing.T
 			held = true
 			break
 		}
-		if len(slots) == 0 || slots[len(slots)-1] != got.MaxLocalSlots {
-			slots = append(slots, got.MaxLocalSlots)
+		if len(slots) == 0 || slots[len(slots)-1] != got.maxTotalSlots {
+			slots = append(slots, got.maxTotalSlots)
 		}
 		clk.Advance(2 * time.Second)
 	}
@@ -278,7 +278,7 @@ func TestBreakerShedsSlotsBeforeTrippingAndRecoversWhenTheRateFalls(t *testing.T
 	}
 	// While open it holds, then half-opens to a single probe slot.
 	clk.Advance(61 * time.Second)
-	if got := b.sample(context.Background(), runSnapshot{}); got.hold != holdNone || got.MaxLocalSlots != 1 {
+	if got := b.sample(context.Background(), runSnapshot{}); got.hold != holdNone || got.maxTotalSlots != 1 {
 		t.Fatalf("after the open period one probe slot should be allowed: %+v", got)
 	}
 	// Successes bring the rate under half the threshold and the breaker resets.
@@ -297,7 +297,7 @@ func TestBreakerRateDecaysWhenNoOutcomesArrive(t *testing.T) {
 	b.observeOutcomes(fail(12), clk.Now())
 	b.sample(context.Background(), runSnapshot{})
 	clk.Advance(21 * time.Second)
-	if got := b.sample(context.Background(), runSnapshot{}); got.MaxLocalSlots >= Unlimited {
+	if got := b.sample(context.Background(), runSnapshot{}); got.maxTotalSlots >= Unlimited {
 		t.Fatalf("a sustained failure rate should have shed a slot: %+v", got)
 	}
 	clk.Advance(5 * time.Minute)

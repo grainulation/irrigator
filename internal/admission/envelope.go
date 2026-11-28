@@ -110,25 +110,29 @@ type Reading struct {
 	sensor         string
 	MaxLocalSlots  int
 	maxRemoteSlots int
-	allowRemote    bool
-	modelTier      tier
-	minPoll        time.Duration
-	hold           HoldKind
-	severity       severity
-	Reason         string
-	probe          probeStatus
-	probeErr       string
+	// maxTotalSlots caps local and remote tasks together, for a limit on how much
+	// runs at once that does not depend on where a task runs.
+	maxTotalSlots int
+	allowRemote   bool
+	modelTier     tier
+	minPoll       time.Duration
+	hold          HoldKind
+	severity      severity
+	Reason        string
+	probe         probeStatus
+	probeErr      string
 }
 
 // OpenReading is a reading with no opinion on any field.
 func OpenReading(sensor string) Reading {
-	return Reading{sensor: sensor, MaxLocalSlots: Unlimited, maxRemoteSlots: Unlimited, allowRemote: true, modelTier: tierFull}
+	return Reading{sensor: sensor, MaxLocalSlots: Unlimited, maxRemoteSlots: Unlimited, maxTotalSlots: Unlimited, allowRemote: true, modelTier: tierFull}
 }
 
 // Envelope is the composed decision for one evaluation.
 type Envelope struct {
 	MaxLocalSlots  int             `json:"max_local_slots"`
 	MaxRemoteSlots int             `json:"max_remote_slots"`
+	MaxTotalSlots  int             `json:"max_total_slots"`
 	AllowRemote    bool            `json:"allow_remote"`
 	ModelTier      tier            `json:"model_tier"`
 	MinPoll        time.Duration   `json:"min_poll_ns"`
@@ -142,12 +146,12 @@ type Envelope struct {
 
 // open is the envelope that restricts nothing.
 func open() Envelope {
-	return Envelope{MaxLocalSlots: Unlimited, MaxRemoteSlots: Unlimited, AllowRemote: true, ModelTier: tierFull}
+	return Envelope{MaxLocalSlots: Unlimited, MaxRemoteSlots: Unlimited, MaxTotalSlots: Unlimited, AllowRemote: true, ModelTier: tierFull}
 }
 
 // restricted reports whether the envelope limits admission at all.
 func (e Envelope) restricted() bool {
-	return e.Hold != holdNone || !e.AllowRemote || e.MaxLocalSlots < Unlimited || e.MaxRemoteSlots < Unlimited || e.ModelTier < tierFull
+	return e.Hold != holdNone || !e.AllowRemote || e.MaxLocalSlots < Unlimited || e.MaxRemoteSlots < Unlimited || e.MaxTotalSlots < Unlimited || e.ModelTier < tierFull
 }
 
 // runSnapshot is what a sensor may know about the run: how much work of each

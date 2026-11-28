@@ -3,6 +3,7 @@ package admission
 import (
 	"fmt"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/grainulation/irrigator/internal/jsonio"
@@ -29,6 +30,7 @@ type Status struct {
 // often than the debounce, except that a hold starting or ending is written at
 // once. Evaluation happens every scheduling pass; the file must not.
 type statusWriter struct {
+	mu       sync.Mutex
 	path     string
 	debounce time.Duration
 	preset   string
@@ -41,13 +43,15 @@ type statusWriter struct {
 }
 
 func signature(e Envelope) string {
-	return fmt.Sprintf("%d|%d|%t|%d|%s|%v|%v", e.MaxLocalSlots, e.MaxRemoteSlots, e.AllowRemote, e.ModelTier, e.Hold, e.Bindings, e.Degraded)
+	return fmt.Sprintf("%d|%d|%d|%t|%d|%s|%v|%v", e.MaxLocalSlots, e.MaxRemoteSlots, e.MaxTotalSlots, e.AllowRemote, e.ModelTier, e.Hold, e.Bindings, e.Degraded)
 }
 
 func (w *statusWriter) observe(now time.Time, env Envelope, snap runSnapshot, workers int) {
 	if w.path == "" {
 		return
 	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	sig := signature(env)
 	holdChanged := w.wrote && env.Hold != w.hold
 	switch {

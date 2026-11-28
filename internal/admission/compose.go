@@ -18,6 +18,9 @@ func Compose(readings []Reading) Envelope {
 		if r.maxRemoteSlots < env.MaxRemoteSlots {
 			env.MaxRemoteSlots = r.maxRemoteSlots
 		}
+		if r.maxTotalSlots < env.MaxTotalSlots {
+			env.MaxTotalSlots = r.maxTotalSlots
+		}
 		env.AllowRemote = env.AllowRemote && r.allowRemote
 		if r.modelTier < env.ModelTier {
 			env.ModelTier = r.modelTier
@@ -41,6 +44,9 @@ func Compose(readings []Reading) Envelope {
 		}
 		if r.maxRemoteSlots == env.MaxRemoteSlots && r.maxRemoteSlots < Unlimited {
 			bind("max_remote_slots", r)
+		}
+		if r.maxTotalSlots == env.MaxTotalSlots && r.maxTotalSlots < Unlimited {
+			bind("max_total_slots", r)
 		}
 		if !r.allowRemote {
 			bind("allow_remote", r)
@@ -92,6 +98,9 @@ func (e Envelope) summary(workers int) string {
 	}
 	if e.MaxLocalSlots < Unlimited {
 		add(fmt.Sprintf("local %d/%d (%s)", e.MaxLocalSlots, workers, reason("max_local_slots")))
+	}
+	if e.MaxTotalSlots < Unlimited {
+		add(fmt.Sprintf("total %d/%d (%s)", e.MaxTotalSlots, workers, reason("max_total_slots")))
 	}
 	if !e.AllowRemote {
 		add(fmt.Sprintf("remote paused (%s)", reason("allow_remote")))

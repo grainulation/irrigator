@@ -259,7 +259,7 @@ func resolve(spec string) (config, error) {
 	if c, ok := presets[spec]; ok {
 		return c, nil
 	}
-	raw, err := os.ReadFile(spec)
+	raw, err := readSidecar(spec)
 	if err != nil {
 		return config{}, fmt.Errorf("--admission %q is neither a preset (%v) nor a readable file: %w", spec, presetNames(), err)
 	}
@@ -323,7 +323,7 @@ func LoadRun(root, spec string, workers int, deps Deps) (*Evaluator, error) {
 		}
 		cfg = c
 	} else {
-		raw, err := os.ReadFile(side)
+		raw, err := readSidecar(side)
 		if err != nil {
 			if os.IsNotExist(err) {
 				return nil, nil

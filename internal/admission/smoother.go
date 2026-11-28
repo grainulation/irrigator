@@ -20,6 +20,7 @@ type smoother struct {
 
 	local  slotRamp
 	remote slotRamp
+	total  slotRamp
 	allow  boolRamp
 	tier   tierRamp
 }
@@ -34,15 +35,16 @@ func newSmoother(clk clock.Clock, exitDwell, rampThrottle time.Duration) *smooth
 // limit", and recovery only needs to ramp up to it.
 func (s *smoother) apply(target Envelope, ceiling int) Envelope {
 	now := s.clk.Now()
-	tl, tr := clampSlots(target.MaxLocalSlots, ceiling), clampSlots(target.MaxRemoteSlots, ceiling)
+	tl, tr, tt := clampSlots(target.MaxLocalSlots, ceiling), clampSlots(target.MaxRemoteSlots, ceiling), clampSlots(target.MaxTotalSlots, ceiling)
 	if target.Hold != holdNone {
 		// A hold is zero slots for recovery purposes, so lifting it ramps the same way.
-		tl, tr = 0, 0
+		tl, tr, tt = 0, 0, 0
 	}
 	out := target
 	out.Bindings = append([]bindingReason(nil), target.Bindings...)
 	out.MaxLocalSlots = s.local.step(now, tl, s.exitDwell, s.rampThrottle)
 	out.MaxRemoteSlots = s.remote.step(now, tr, s.exitDwell, s.rampThrottle)
+	out.MaxTotalSlots = s.total.step(now, tt, s.exitDwell, s.rampThrottle)
 	out.AllowRemote = s.allow.step(now, target.AllowRemote, s.exitDwell)
 	out.ModelTier = s.tier.step(now, target.ModelTier, s.exitDwell)
 	if out.MaxLocalSlots < tl {
@@ -50,6 +52,9 @@ func (s *smoother) apply(target Envelope, ceiling int) Envelope {
 	}
 	if out.MaxRemoteSlots < tr {
 		out.Bindings = append(out.Bindings, bindingReason{Field: "max_remote_slots", Sensor: "ramp", Reason: "recovering after a limit", Severity: soft})
+	}
+	if out.MaxTotalSlots < tt {
+		out.Bindings = append(out.Bindings, bindingReason{Field: "max_total_slots", Sensor: "ramp", Reason: "recovering after a limit", Severity: soft})
 	}
 	if out.AllowRemote != target.AllowRemote {
 		out.Bindings = append(out.Bindings, bindingReason{Field: "allow_remote", Sensor: "dwell", Reason: "waiting out the exit dwell", Severity: soft})
@@ -61,6 +66,9 @@ func (s *smoother) apply(target Envelope, ceiling int) Envelope {
 	}
 	if target.MaxRemoteSlots >= ceiling && out.MaxRemoteSlots >= ceiling {
 		out.MaxRemoteSlots = Unlimited
+	}
+	if target.MaxTotalSlots >= ceiling && out.MaxTotalSlots >= ceiling {
+		out.MaxTotalSlots = Unlimited
 	}
 	return out
 }

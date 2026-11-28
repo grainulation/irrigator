@@ -122,13 +122,13 @@ func TestBreakerDoesNotReplayMissedShedStepsAfterADipIntoTheBand(t *testing.T) {
 	b.sample(context.Background(), runSnapshot{}) // arms the shed clock at t0
 	clk.Advance(time.Second)
 	b.observeOutcomes(ok(2), clk.Now()) // rate falls into the band
-	if got := b.sample(context.Background(), runSnapshot{}); got.MaxLocalSlots != Unlimited {
+	if got := b.sample(context.Background(), runSnapshot{}); got.maxTotalSlots != Unlimited {
 		t.Fatalf("nothing should have been shed yet: %+v", got)
 	}
 	clk.Advance(40 * time.Second) // far past several intervals
 	b.observeOutcomes(fail(3), clk.Now())
 	got := b.sample(context.Background(), runSnapshot{})
-	if got.hold != holdNone || got.MaxLocalSlots < 3 {
+	if got.hold != holdNone || got.maxTotalSlots < 3 {
 		t.Fatalf("crossing again after a long dip must not shed all slots at once: %+v", got)
 	}
 }
@@ -147,7 +147,7 @@ func TestBreakerReopensWhenTheHalfOpenProbeFails(t *testing.T) {
 		t.Fatal("the breaker never opened")
 	}
 	clk.Advance(31 * time.Second) // the open period is over: one probe slot
-	if got := b.sample(context.Background(), runSnapshot{}); got.hold != holdNone || got.MaxLocalSlots != 1 {
+	if got := b.sample(context.Background(), runSnapshot{}); got.hold != holdNone || got.maxTotalSlots != 1 {
 		t.Fatalf("expected a half-open probe slot: %+v", got)
 	}
 	b.observeOutcomes(fail(1), clk.Now()) // the probe fails
