@@ -5,6 +5,8 @@ release. Versioned plan and worker protocols are tracked separately from the CLI
 
 ## Unreleased
 
+## 1.4.0 — 2026-11-28
+
 ### Added
 
 - No fixed cap on graph size. Our testing covers up to 10,000 tasks per swarm,
