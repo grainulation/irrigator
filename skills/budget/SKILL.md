@@ -85,7 +85,7 @@ Unknown-cost operations: <count or 0>
 Source and plan checked: <plan path, hash or name, preflight result>
 ```
 
-The plan's `max_tasks` and `max_depth` default to 128 and 4 (maximums 10000 and 16). If the intended shape needs more, the plan must set them explicitly. `irrigator plan PLAN` validates the plan first. Retries, replays, and additional review passes spend again. Count them in the aggregate and do not hide them inside the per-call figure.
+The plan's `max_tasks` and `max_depth` default to 128 and 4 (`max_depth` at most 16; `max_tasks` has no fixed maximum, and 10000 is the largest size tested). If the intended shape needs more, the plan must set them explicitly. `irrigator plan PLAN` validates the plan first. Retries, replays, and additional review passes spend again. Count them in the aggregate and do not hide them inside the per-call figure.
 
 ## Step 3: Authorization gate
 

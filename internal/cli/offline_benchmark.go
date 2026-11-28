@@ -74,7 +74,7 @@ func offlineBenchmarkCLI(args []string) (int, error) {
 	fs := flag.NewFlagSet("benchmark", flag.ContinueOnError)
 	dir := fs.String("dir", "", "new private benchmark directory")
 	repeats := fs.Int("runs", 2, "repetitions per serial/parallel arm (1..10)")
-	tasks := fs.Int("tasks", 0, "scale workload task count (1..10000); omitted keeps the five-task offline comparison")
+	tasks := fs.Int("tasks", 0, "scale workload task count (at least 1, tested to 10000); omitted keeps the five-task offline comparison")
 	mode := fs.String("mode", "mock", "scale workload: mock or ollama (local model calls)")
 	workers := fs.Int("workers", 6, "scale workload worker slots (1..128)")
 	endpoint := fs.String("endpoint", "", "explicit numeric loopback Ollama endpoint for scale mode")

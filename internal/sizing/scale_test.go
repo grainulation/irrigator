@@ -9,18 +9,18 @@ import (
 )
 
 func TestSizingTenThousandIndependentTasks(t *testing.T) {
-	tasks := make([]model.Task, model.MaxGraphTasks)
+	tasks := make([]model.Task, model.QualifiedGraphTasks)
 	for i := range tasks {
 		tasks[i] = model.Task{ID: fmt.Sprintf("task_%05d", i)}
 	}
 	c := szCfg(1)
 	c.Capacity = 6
 	report := sizeReport(tasks, func(string) string { return "pending" }, 0, c, 6)
-	if !report.Feasible || report.Tasks != model.MaxGraphTasks || len(report.Rows) != 6 {
+	if !report.Feasible || report.Tasks != model.QualifiedGraphTasks || len(report.Rows) != 6 {
 		t.Fatalf("large sizing refused: %+v", report)
 	}
 	for _, row := range report.Rows {
-		if row.MakespanS != math.Ceil(float64(model.MaxGraphTasks)/float64(row.N)) {
+		if row.MakespanS != math.Ceil(float64(model.QualifiedGraphTasks)/float64(row.N)) {
 			t.Fatalf("incorrect scale makespan: %+v", row)
 		}
 	}

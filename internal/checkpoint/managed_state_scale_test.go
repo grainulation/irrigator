@@ -79,7 +79,7 @@ func TestManagedSharedProfileValidationRetainsCorruptionChecks(t *testing.T) {
 func BenchmarkValidateManagedStateSharedProfile(b *testing.B) {
 	for _, completed := range []bool{false, true} {
 		b.Run(fmt.Sprintf("completed=%t", completed), func(b *testing.B) {
-			s := sharedProfileState(b, model.MaxGraphTasks, completed)
+			s := sharedProfileState(b, model.QualifiedGraphTasks, completed)
 			b.ReportAllocs()
 			b.ResetTimer()
 			for b.Loop() {

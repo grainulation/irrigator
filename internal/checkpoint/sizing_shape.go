@@ -7,11 +7,15 @@ import (
 	"github.com/grainulation/irrigator/internal/model"
 )
 
-// MaxShapeNodes bounds a swarm shape. Shape is the repo's A×D×S swarm shorthand: A root agents, D TOTAL ownership
+// MaxShapeNodes bounds a swarm shape to the qualified graph size: the shape
+// notation and the sizing model are only fitted and checked up to it. A plan
+// with an explicit task list is bounded by model.MaxGraphTasks instead.
+//
+// A shape is the repo's A×D×S swarm shorthand: A root agents, D TOTAL ownership
 // levels including roots, S maximum children per node. The coordinator is not
 // counted; workers/concurrency are a separate quantity. The maximum is an
 // upper bound, never a promised expansion.
-const MaxShapeNodes = model.MaxGraphTasks
+const MaxShapeNodes = model.QualifiedGraphTasks
 const MaxShapeDepth = 16
 
 type Shape struct{ Roots, Levels, MaxChildren int }

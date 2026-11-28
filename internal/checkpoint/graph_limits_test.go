@@ -22,7 +22,7 @@ func capacityTasks(n int, reverseChain bool) []model.Task {
 }
 
 func TestGraphCapacityAdmissionAndReverseOrderedDependencies(t *testing.T) {
-	for _, n := range []int{900, 2000, model.MaxGraphTasks} {
+	for _, n := range []int{900, 2000, model.QualifiedGraphTasks, model.QualifiedGraphTasks + 1} {
 		t.Run(fmt.Sprint(n), func(t *testing.T) {
 			p := model.Plan{MaxTasks: n, Tasks: capacityTasks(n, true)}
 			if err := Validate(p); err != nil {
@@ -59,14 +59,14 @@ func TestGraphCapacityPreservesDefaultAndRejectsOverflow(t *testing.T) {
 }
 
 func TestGraphCapacityObserverAndRevisionShareCeiling(t *testing.T) {
-	p := model.Plan{MaxTasks: model.MaxGraphTasks, Tasks: capacityTasks(model.MaxGraphTasks, false), ObserverShape: &model.ObserverShape{Roots: model.MaxGraphTasks, Levels: 1, MaxChildren: 1}}
+	p := model.Plan{MaxTasks: model.QualifiedGraphTasks, Tasks: capacityTasks(model.QualifiedGraphTasks, false), ObserverShape: &model.ObserverShape{Roots: model.QualifiedGraphTasks, Levels: 1, MaxChildren: 1}}
 	if err := ValidateObserverShape(p); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := ObsShapeCeiling(*p.ObserverShape); err != nil || n != model.MaxGraphTasks || MaxRevTasks != model.MaxGraphTasks {
+	if n, err := ObsShapeCeiling(*p.ObserverShape); err != nil || n != model.QualifiedGraphTasks || MaxRevTasks != model.MaxGraphTasks {
 		t.Fatalf("inconsistent graph ceilings: n=%d revision=%d error=%v", n, MaxRevTasks, err)
 	}
-	p.MaxTasks++
+	p.MaxTasks = model.MaxGraphTasks + 1
 	if err := ValidateObserverShape(p); err == nil {
 		t.Fatal("observer accepted out-of-range allocation")
 	}

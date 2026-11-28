@@ -1,11 +1,38 @@
 # Bounded graph scale checks
 
-Plans may explicitly set `max_tasks` up to **10,000**. Omitting it still selects
-**128**. Graph capacity does not change the worker limit, provider allowance,
+Plans may explicitly set `max_tasks` to any positive count the machine can
+hold; omitting it still selects **128**. **Our testing covers up to 10,000 tasks
+per swarm**, sustained at about 1 task per second on a local model (complete
+runs, restart, backup and restore). That is what has been tested, not a limit:
+we will test larger sizes as compute allows, and anyone who runs one first is
+not blocked. A larger graph runs with the same safety features (journal and
+snapshots, backup and restore, resume without re-dispatch). The controller
+prints a note that throughput, memory and restore time at that size are
+untested, in the same spirit as cost reporting, which is best effort. Two
+things still bound size: the machine, and the checkpoint byte limit (512 MiB of
+state, roughly 200,000 tasks), which fails with its own error. Swarm shapes
+(A×D×S) and the sizing recommendation stay at 10,000 nodes because they are only
+fitted and checked up to it. Graph capacity does not change the worker limit, provider allowance,
 maximum depth, input/output byte bounds or spending policy. Older binaries can
 reject plans exceeding their supported ceiling; no plan fields or protocol names
 change merely because this ceiling is larger. Preserve the original admitted
 plan and create a new run to change its capacity.
+
+## How cost grows with graph size
+
+Storage and scheduling are not yet constant or linear per task. Every commit
+reads, copies, compares and validates the whole task table, so the cost of one
+commit grows linearly with the number of tasks and a whole run grows roughly
+quadratically. The 10,000-task local-model runs show it: the rate fell from about
+1.5 tasks per second over the first thousand tasks to about 1.0 over the last
+(commit sharing of the plan and event details removed the event-history part of
+that growth, not the task-table part). State is about 0.6 KB per task at start and
+2.3 KB per task when complete; a run keeps about 5 files per task; reading a
+10,000-task run back for restore took about 200 seconds. Expect each of these to
+scale with graph size, and expect throughput to keep falling above 10,000 tasks.
+Reaching a million tasks needs commits that touch only the rows that changed
+(row-level change tracking and sharded task storage), which this release does not
+have. Until then larger runs are allowed, not promised.
 
 The scale harness exercises the real execution engine. Mock and local-model
 modes are separate and are identified in every report. It does not measure

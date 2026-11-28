@@ -12,7 +12,7 @@ import (
 
 func TestScaleFixtureAdmitsTenThousandBoundedTasksWithoutModelCalls(t *testing.T) {
 	for _, mode := range []string{"mock", "ollama"} {
-		for _, count := range []int{900, 2000, model.MaxGraphTasks} {
+		for _, count := range []int{900, 2000, model.QualifiedGraphTasks, model.QualifiedGraphTasks + 1} {
 			t.Run(fmt.Sprintf("%s/%d", mode, count), func(t *testing.T) {
 				c := scaleBenchmarkConfig{Tasks: count, Workers: 6, Mode: mode, OutputTokens: 32, Timeout: time.Second}
 				if mode == "ollama" {

@@ -52,7 +52,7 @@ A shape is shorthand. `apply` still needs an explicit plan (`api_version: "swarm
 | A roots | A root tasks with no parent |
 | S | `spawn: {"field":"children","max_children":S}` on every task allowed to spawn |
 | D levels | plan `max_depth` = D−1 (plan roots have depth 0; default 4, maximum 16) |
-| Maximum nodes | plan `max_tasks` large enough for the intended tree (default 128, maximum 10000) |
+| Maximum nodes | plan `max_tasks` large enough for the intended tree (default 128, no fixed maximum; tested to 10000; a shape itself is bounded at 10000 nodes) |
 | Leaves | tasks at the last level carry no `spawn` and must not spawn |
 
 For a full 25x5x2 tree: 25 roots, `max_children` 2, `max_depth` 4, `max_tasks` 775. The default `max_tasks` of 128 is far too small, so set it explicitly.

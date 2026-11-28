@@ -20,7 +20,9 @@ import (
 
 var ActiveSizingPath string
 
-const maxSizingTasks = model.MaxGraphTasks
+// maxSizingTasks stays at the qualified size: the sizing model was fitted and
+// checked only up to it, so larger graphs are refused as unmodelled.
+const maxSizingTasks = model.QualifiedGraphTasks
 
 type sizingEstimate struct {
 	ServiceS     float64 `json:"service_s,omitempty"`

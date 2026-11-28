@@ -5,6 +5,38 @@ release. Versioned plan and worker protocols are tracked separately from the CLI
 
 ## Unreleased
 
+### Added
+
+- No fixed cap on graph size. Our testing covers up to 10,000 tasks per swarm,
+  sustained at about 1 task per second on a local model (complete runs,
+  restart, backup and restore, interactive and headless, Apple M3 Pro). That is
+  what has been tested, not a limit: a larger graph runs with the same safety
+  features, and the controller prints a note that its throughput, memory and
+  restore time are untested. The checkpoint byte limit (512 MiB of state) still
+  applies. Swarm shapes and the sizing recommendation stay at 10,000 nodes.
+- Journal and snapshot checkpoint storage. A new run with more than 1,024 tasks
+  is created in this format, and `irrigator storage migrate --run DIR --format
+  journal` converts a smaller one (it keeps `state.json.bak`). The format is
+  one-way: an older binary cannot read or mutate a converted run.
+- Opt-in admission control (`--admission`, default off) that lowers how many
+  pending tasks may start when the machine or a provider is under pressure
+  (`irrigator quota`, `docs/admission.md`). It writes only sidecar files in the
+  run directory and never gates commits, heartbeats, cancel or status.
+- MCP `cancel_cell` and `stop_run` controls (`--profile execution`) and
+  `assemble_delivery` and `check_delivery` for completed runs
+  (`--profile delivery`), all with `--allow-control`. Using them migrates the
+  run to the journal format.
+- Launcher model preferences and explicit provider opt-ins.
+
+### Changed
+
+- Commit cost no longer grows with event history: the plan and event details
+  are shared with the in-process commit cache instead of copied, and snapshot
+  pre-warm and read-lock changes shorten the exclusive section. On a 10,000-task
+  local-model run the average rate rose from 1.12 to 1.25 tasks/s. The rate
+  still falls across a run (about 41%); that decay is reduced, not removed.
+
+
 ## 1.3.2 — 2026-11-25
 
 ### Fixed

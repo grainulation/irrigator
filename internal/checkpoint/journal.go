@@ -29,7 +29,7 @@ import (
 )
 
 // stateReadLimit bounds allocation independently from graph and worker limits.
-const stateReadLimit int64 = 128 << 20
+const stateReadLimit int64 = 512 << 20
 
 const journalDirectory = "checkpoint-data"
 const journalByteLimit int64 = 16 << 20

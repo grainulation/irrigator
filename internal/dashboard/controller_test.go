@@ -11,7 +11,7 @@ import (
 
 func TestPlainDisplayBoundsTenThousandTaskOutput(t *testing.T) {
 	s := &model.State{Backend: "mock", Control: "run", Tasks: map[string]*model.TaskState{}}
-	for i := 0; i < model.MaxGraphTasks; i++ {
+	for i := 0; i < model.QualifiedGraphTasks; i++ {
 		task := model.Task{ID: fmt.Sprintf("task_%05d", i)}
 		s.Plan.Tasks = append(s.Plan.Tasks, task)
 		s.Tasks[task.ID] = &model.TaskState{Spec: task, Status: "pending"}

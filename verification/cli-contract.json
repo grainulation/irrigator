@@ -318,7 +318,7 @@
         {
           "name": "tasks",
           "default": "0",
-          "usage": "scale workload task count (1..10000); omitted keeps the five-task offline comparison",
+          "usage": "scale workload task count (at least 1, tested to 10000); omitted keeps the five-task offline comparison",
           "boolean": false
         },
         {

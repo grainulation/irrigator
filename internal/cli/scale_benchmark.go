@@ -28,33 +28,36 @@ type scaleBenchmarkConfig struct {
 }
 
 type scaleBenchmarkReport struct {
-	Schema               string            `json:"schema"`
-	Mode                 string            `json:"mode"`
-	Model                string            `json:"model,omitempty"`
-	ModelDigest          string            `json:"model_digest,omitempty"`
-	Tasks                int               `json:"tasks"`
-	Workers              int               `json:"workers"`
-	GenerationTokenCap   int64             `json:"generation_token_cap"`
-	AggregateTokenCap    int64             `json:"aggregate_output_token_cap"`
-	Generations          int               `json:"generation_receipts"`
-	InputTokens          int64             `json:"input_tokens"`
-	OutputTokens         int64             `json:"output_tokens"`
-	RunID                string            `json:"run_id,omitempty"`
-	PlanSHA256           string            `json:"plan_sha256,omitempty"`
-	TimingsMS            map[string]int64  `json:"timings_ms"`
-	StorageCounters      map[string]uint64 `json:"storage_counters"`
-	StorageCounterScope  string            `json:"storage_counter_scope"`
-	RunFootprintBytes    int64             `json:"run_footprint_bytes"`
-	RunFiles             int               `json:"run_files"`
-	Passed               bool              `json:"passed"`
-	Failures             []string          `json:"failures"`
-	ModelQualityMeasured bool              `json:"model_quality_measured"`
-	Scope                string            `json:"scope"`
+	Schema              string            `json:"schema"`
+	Mode                string            `json:"mode"`
+	Model               string            `json:"model,omitempty"`
+	ModelDigest         string            `json:"model_digest,omitempty"`
+	Tasks               int               `json:"tasks"`
+	Workers             int               `json:"workers"`
+	GenerationTokenCap  int64             `json:"generation_token_cap"`
+	AggregateTokenCap   int64             `json:"aggregate_output_token_cap"`
+	Generations         int               `json:"generation_receipts"`
+	InputTokens         int64             `json:"input_tokens"`
+	OutputTokens        int64             `json:"output_tokens"`
+	RunID               string            `json:"run_id,omitempty"`
+	PlanSHA256          string            `json:"plan_sha256,omitempty"`
+	TimingsMS           map[string]int64  `json:"timings_ms"`
+	StorageCounters     map[string]uint64 `json:"storage_counters"`
+	StorageCounterScope string            `json:"storage_counter_scope"`
+	RunFootprintBytes   int64             `json:"run_footprint_bytes"`
+	RunFiles            int               `json:"run_files"`
+	Passed              bool              `json:"passed"`
+	Failures            []string          `json:"failures"`
+	// WithinQualifiedSize is false for a graph larger than model.QualifiedGraphTasks:
+	// it ran, but that size has not been measured end to end.
+	WithinQualifiedSize  bool   `json:"within_qualified_size"`
+	ModelQualityMeasured bool   `json:"model_quality_measured"`
+	Scope                string `json:"scope"`
 }
 
 func scaleBenchmarkFixture(c scaleBenchmarkConfig) (model.Plan, error) {
 	if c.Tasks < 1 || c.Tasks > model.MaxGraphTasks || c.Workers < 1 || c.Workers > 128 || c.Timeout <= 0 || c.Timeout > time.Hour || c.OutputTokens < 1 || c.OutputTokens > launch.OllamaMaxOutputTokens {
-		return model.Plan{}, errors.New("scale limits: tasks 1..10000, workers 1..128, timeout (0,1h], output tokens 1..512")
+		return model.Plan{}, errors.New("scale limits: tasks at least 1 (tested to 10000), workers 1..128, timeout (0,1h], output tokens 1..512")
 	}
 	p := model.Plan{APIVersion: "swarm/v1", Name: "bounded orchestration scale check", MaxTasks: c.Tasks, Tasks: make([]model.Task, c.Tasks)}
 	for i := range p.Tasks {
@@ -132,7 +135,7 @@ func scaleBenchmarkCLI(c scaleBenchmarkConfig) (int, error) {
 	if err != nil {
 		return 2, err
 	}
-	report := scaleBenchmarkReport{Schema: "irrigator.scale-benchmark/v1", Mode: c.Mode, Model: c.Model, ModelDigest: c.Digest, Tasks: c.Tasks, Workers: c.Workers, GenerationTokenCap: c.OutputTokens, AggregateTokenCap: int64(c.Tasks) * c.OutputTokens, TimingsMS: map[string]int64{"validate": time.Since(start).Milliseconds()}, Failures: []string{}, Scope: "real execution engine, accepted task output, one attempt and generation per task, restart, run lookup and backup/restore; mock and local model modes are distinct; no paid calls or model-quality comparison"}
+	report := scaleBenchmarkReport{Schema: "irrigator.scale-benchmark/v1", Mode: c.Mode, Model: c.Model, ModelDigest: c.Digest, Tasks: c.Tasks, WithinQualifiedSize: c.Tasks <= model.QualifiedGraphTasks, Workers: c.Workers, GenerationTokenCap: c.OutputTokens, AggregateTokenCap: int64(c.Tasks) * c.OutputTokens, TimingsMS: map[string]int64{"validate": time.Since(start).Milliseconds()}, Failures: []string{}, Scope: "real execution engine, accepted task output, one attempt and generation per task, restart, run lookup and backup/restore; mock and local model modes are distinct; no paid calls or model-quality comparison"}
 	if c.Mode == "mock" {
 		report.GenerationTokenCap, report.AggregateTokenCap = 0, 0
 	}

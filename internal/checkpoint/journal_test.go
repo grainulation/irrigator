@@ -264,3 +264,37 @@ func TestEnableJournalIfRefusesBeforeMigratingAndMigratesWhenTheFenceHolds(t *te
 		t.Fatal("run was not migrated")
 	}
 }
+
+// Rolling a migrated run back means putting state.json.bak back as state.json.
+// What was committed after the migration is lost, as documented; the run reads
+// again as the plain checkpoint it was.
+func TestRollbackToTheBackupRestoresThePlainCheckpoint(t *testing.T) {
+	root := fixture(t, task("a", 0), task("b", 0))
+	before, err := ReadState(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = EnableJournal(root); err != nil {
+		t.Fatal(err)
+	}
+	if err = Update(root, func(s *model.State) error { s.Tasks["a"].Attempt = 7; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	backup, err := os.ReadFile(filepath.Join(root, "state.json.bak"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(root, "state.json"), backup, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	after, err := ReadState(root)
+	if err != nil {
+		t.Fatal("a rolled-back run did not read:", err)
+	}
+	if !reflect.DeepEqual(before, after) {
+		t.Fatal("rolled-back state differs from the state before migration")
+	}
+	if err = Update(root, func(s *model.State) error { s.Tasks["b"].Attempt = 1; return nil }); err != nil {
+		t.Fatal("a rolled-back run did not accept a commit:", err)
+	}
+}

@@ -27,8 +27,8 @@ def parse_counts(raw):
         values = [int(v) for v in raw.split(",")]
     except ValueError as error:
         raise argparse.ArgumentTypeError("counts must be comma-separated integers") from error
-    if not values or len(set(values)) != len(values) or any(v < 1 or v > 10000 for v in values):
-        raise argparse.ArgumentTypeError("counts must be distinct values in 1..10000")
+    if not values or len(set(values)) != len(values) or any(v < 1 for v in values):
+        raise argparse.ArgumentTypeError("counts must be distinct positive values (10000 is the largest size tested)")
     return values
 
 

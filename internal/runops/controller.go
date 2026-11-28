@@ -169,6 +169,9 @@ func Run(root string, opts model.Options) (code int, runErr error) {
 			checkpoint.Unlock(lease)
 		}
 	}
+	if note := unqualifiedSizeNote(len(previous.Tasks)); note != "" {
+		fmt.Fprintln(os.Stderr, note)
+	}
 	if err = checkpoint.Update(root, func(s *model.State) error {
 		if err := executor.AdmitUnbudgetedExecution(s); err != nil {
 			return err
@@ -607,4 +610,14 @@ func drainControllerChildrenWithClock(clock clock.Clock, root string, children m
 		}
 		clock.Sleep(20 * time.Millisecond)
 	}
+}
+
+// unqualifiedSizeNote labels a graph larger than the size that has been measured
+// end to end. It is a note and not a refusal: such a run proceeds with every
+// safety feature on.
+func unqualifiedSizeNote(tasks int) string {
+	if tasks <= model.QualifiedGraphTasks {
+		return ""
+	}
+	return fmt.Sprintf("note: this run has %d tasks, above the %d that we have tested. It runs with the same safety features, but throughput, memory and restore time at this size are untested and are expected to degrade, because each commit still touches the whole task table (docs/scale-checks.md).", tasks, model.QualifiedGraphTasks)
 }

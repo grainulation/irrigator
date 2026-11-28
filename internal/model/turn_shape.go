@@ -8,6 +8,9 @@ import (
 )
 
 const TurnShapeVersion = "irrigator.turn-shape/v1"
+
+// maxTurnExecutions is the overflow guard for turn-shape arithmetic, not a size
+// policy: managed runs share it, so it must not cap them below a plain graph.
 const maxTurnExecutions = MaxGraphTasks
 const MaxMainTurns = 16
 
