@@ -65,15 +65,16 @@ const defaultTTL = 10 * time.Second
 
 // Evaluator turns sensors into the envelope that governs new admission.
 type Evaluator struct {
-	opts     options
-	mu       sync.Mutex
-	entries  []*entry
-	smoother *smoother
-	classify *classifier
-	status   statusWriter
-	warm     sync.Once
-	tracker  *tracker
-	runCap   *runCap
+	opts      options
+	mu        sync.Mutex
+	entries   []*entry
+	smoother  *smoother
+	classify  *classifier
+	status    statusWriter
+	statusSeq uint64 // guarded by mu
+	warm      sync.Once
+	tracker   *tracker
+	runCap    *runCap
 	// observers are the sensors that learn from finished attempts, found once.
 	observers []outcomeObserver
 	// life bounds the background sampling goroutines; Close cancels and waits.
@@ -167,10 +168,12 @@ func (e *Evaluator) evaluate(ctx context.Context, snap runSnapshot) Envelope {
 			st.observeEffective(eff)
 		}
 	}
+	e.statusSeq++
+	seq := e.statusSeq
 	e.mu.Unlock()
 	// The status sidecar is written outside the lock, so a slow or stalled
 	// filesystem delays only this evaluation and never the sensors' refreshes.
-	e.status.observe(now, eff, snap, e.opts.workers)
+	e.status.observe(seq, now, eff, snap, e.opts.workers)
 	return eff
 }
 

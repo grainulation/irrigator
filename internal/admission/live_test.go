@@ -13,7 +13,7 @@ import (
 func writeStatus(t *testing.T, root string, env Envelope) {
 	t.Helper()
 	w := statusWriter{path: filepath.Join(root, StatusFile), debounce: time.Second, preset: "balanced"}
-	w.observe(time.Now(), env, runSnapshot{}, 6)
+	w.observe(1, time.Now(), env, runSnapshot{}, 6)
 	if w.Err != nil {
 		t.Fatal(w.Err)
 	}

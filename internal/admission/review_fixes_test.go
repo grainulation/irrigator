@@ -167,7 +167,7 @@ func TestAFailedStatusWriteIsRetriedAfterTheDebounce(t *testing.T) {
 	now := time.Now()
 	env := open()
 	env.MaxLocalSlots = 1
-	w.observe(now, env, runSnapshot{}, 4)
+	w.observe(1, now, env, runSnapshot{}, 4)
 	if w.Err == nil || w.wrote {
 		t.Fatalf("the write should have failed and not be recorded as written: %v %v", w.Err, w.wrote)
 	}
@@ -177,11 +177,11 @@ func TestAFailedStatusWriteIsRetriedAfterTheDebounce(t *testing.T) {
 	if err := os.Mkdir(blocker, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	w.observe(now.Add(100*time.Millisecond), env, runSnapshot{}, 4) // inside the debounce
+	w.observe(2, now.Add(100*time.Millisecond), env, runSnapshot{}, 4) // inside the debounce
 	if w.wrote {
 		t.Fatal("retried inside the debounce")
 	}
-	w.observe(now.Add(2*time.Second), env, runSnapshot{}, 4)
+	w.observe(3, now.Add(2*time.Second), env, runSnapshot{}, 4)
 	if w.Err != nil || !w.wrote {
 		t.Fatalf("not retried after the debounce: %v", w.Err)
 	}
@@ -332,15 +332,15 @@ func TestReadSidecarDoesNotBlockOnAFifo(t *testing.T) {
 }
 
 // An evaluation that finishes late, after a newer one already wrote, must not
-// put its older envelope back on disk.
+// put its older envelope back on disk, even when both carry the same timestamp.
 func TestALateObservationNeverOverwritesANewerStatus(t *testing.T) {
 	root := t.TempDir()
 	w := statusWriter{path: filepath.Join(root, StatusFile), debounce: time.Second, preset: "balanced"}
 	t0 := time.Unix(1000, 0)
 	held := open()
 	held.Hold = HoldTransient
-	w.observe(t0.Add(5*time.Second), held, runSnapshot{}, 2)
-	w.observe(t0, open(), runSnapshot{}, 2)
+	w.observe(2, t0, held, runSnapshot{}, 2)
+	w.observe(1, t0, open(), runSnapshot{}, 2)
 	b, err := os.ReadFile(w.path)
 	if err != nil {
 		t.Fatal(err)

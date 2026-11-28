@@ -35,7 +35,7 @@ type statusWriter struct {
 	debounce time.Duration
 	preset   string
 
-	seen     time.Time
+	seenSeq  uint64
 	wroteAt  time.Time
 	wroteSig string
 	hold     HoldKind
@@ -47,18 +47,19 @@ func signature(e Envelope) string {
 	return fmt.Sprintf("%d|%d|%d|%t|%d|%s|%v|%v", e.MaxLocalSlots, e.MaxRemoteSlots, e.MaxTotalSlots, e.AllowRemote, e.ModelTier, e.Hold, e.Bindings, e.Degraded)
 }
 
-func (w *statusWriter) observe(now time.Time, env Envelope, snap runSnapshot, workers int) {
+func (w *statusWriter) observe(seq uint64, now time.Time, env Envelope, snap runSnapshot, workers int) {
 	if w.path == "" {
 		return
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	// Evaluations finish outside the evaluator lock, so a slower one can arrive
-	// after a newer one; it must not overwrite what the newer one wrote.
-	if now.Before(w.seen) {
+	// after a newer one; it must not overwrite what the newer one wrote. The
+	// sequence is assigned under that lock, so it orders them whatever the clock does.
+	if seq <= w.seenSeq {
 		return
 	}
-	w.seen = now
+	w.seenSeq = seq
 	sig := signature(env)
 	holdChanged := w.wrote && env.Hold != w.hold
 	switch {
