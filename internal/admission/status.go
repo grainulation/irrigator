@@ -35,6 +35,7 @@ type statusWriter struct {
 	debounce time.Duration
 	preset   string
 
+	seen     time.Time
 	wroteAt  time.Time
 	wroteSig string
 	hold     HoldKind
@@ -52,6 +53,12 @@ func (w *statusWriter) observe(now time.Time, env Envelope, snap runSnapshot, wo
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	// Evaluations finish outside the evaluator lock, so a slower one can arrive
+	// after a newer one; it must not overwrite what the newer one wrote.
+	if now.Before(w.seen) {
+		return
+	}
+	w.seen = now
 	sig := signature(env)
 	holdChanged := w.wrote && env.Hold != w.hold
 	switch {

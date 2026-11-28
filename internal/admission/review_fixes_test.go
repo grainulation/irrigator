@@ -330,3 +330,22 @@ func TestReadSidecarDoesNotBlockOnAFifo(t *testing.T) {
 		t.Fatal("reading a FIFO blocked")
 	}
 }
+
+// An evaluation that finishes late, after a newer one already wrote, must not
+// put its older envelope back on disk.
+func TestALateObservationNeverOverwritesANewerStatus(t *testing.T) {
+	root := t.TempDir()
+	w := statusWriter{path: filepath.Join(root, StatusFile), debounce: time.Second, preset: "balanced"}
+	t0 := time.Unix(1000, 0)
+	held := open()
+	held.Hold = HoldTransient
+	w.observe(t0.Add(5*time.Second), held, runSnapshot{}, 2)
+	w.observe(t0, open(), runSnapshot{}, 2)
+	b, err := os.ReadFile(w.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"hold"`) || w.hold != HoldTransient {
+		t.Fatalf("a stale observation replaced the newer status: hold=%v %s", w.hold, b)
+	}
+}
