@@ -13,7 +13,7 @@
     "parent_revision": "77e76bb69537bf69217ecd8739dbbb61e5e4a4d9",
     "vcs_modified": true,
     "binary_sha256": "b05d74a55f907d4616664371180fae67915e035623f93eee4a934d5feb380dea",
-    "version": "1.4.0",
+    "version": "1.4.1",
     "source_files": {
       ".claude-plugin/marketplace.json": "bbe436c56abc7cb1b9556d411d185095de530de6b787b0ff03f006ef56b724ec",
       ".claude-plugin/plugin.json": "689d6df446f004473203784676e3ddc4b9c7681fdc307d9dfebbe595bbe954e5",
