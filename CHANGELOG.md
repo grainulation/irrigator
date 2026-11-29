@@ -5,6 +5,8 @@ release. Versioned plan and worker protocols are tracked separately from the CLI
 
 ## Unreleased
 
+## 1.4.1 — 2026-11-29
+
 ### Fixed
 
 - An admission override, config or signal file with text after its JSON document
@@ -17,6 +19,8 @@ release. Versioned plan and worker protocols are tracked separately from the CLI
   the decode, instead of reporting a healthy run as broken.
 - `storage migrate` names the backup file that exists. The backup guide states the
   real limits (200,000 files, 256 MiB total payload).
+- `SECURITY.md` covers admission control (fixed-command host probes, bounded sidecar
+  reads) and the journaled checkpoint with its `state.json.bak` copy.
 
 ## 1.4.0 — 2026-11-28
 
