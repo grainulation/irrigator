@@ -289,6 +289,25 @@ func effectiveReading(en *entry, now time.Time) Reading {
 // is counted against the per-locality limits. It never reorders ready and never
 // changes what a task is bound to: it only decides whether it may start now.
 func (e *Evaluator) Admit(s *model.State, ready []string, busy map[string]bool, slots int) ([]string, Envelope) {
+	g, env := e.Gate(s, busy, slots)
+	var admitted []string
+	for _, id := range ready {
+		if g.Done() {
+			break
+		}
+		if g.Try(id) {
+			admitted = append(admitted, id)
+		}
+	}
+	return admitted, env
+}
+
+// Gate evaluates the envelope once and returns a gate that admits tasks one at
+// a time, in the order the caller offers them, until slots tasks have started
+// or the envelope's limits are used up. A caller that applies its own limits
+// offers a task here only after its own checks pass, so a task refused by
+// either side never uses up an allowance a later task could have had.
+func (e *Evaluator) Gate(s *model.State, busy map[string]bool, slots int) (*Gate, Envelope) {
 	var snap runSnapshot
 	snap.workers = e.opts.workers
 	for id := range busy {
@@ -303,7 +322,7 @@ func (e *Evaluator) Admit(s *model.State, ready []string, busy map[string]bool, 
 	}
 	e.observeOutcomes(s)
 	env := e.evaluate(context.Background(), snap)
-	return e.filter(s, ready, snap, slots, env), env
+	return e.newGate(s, snap, slots, env), env
 }
 
 // observeOutcomes finds the attempts that finished since the last pass and tells
@@ -359,35 +378,56 @@ func (e *Evaluator) tier(s *model.State, id string) (tier, bool) {
 	return e.opts.tier(s, id)
 }
 
-func (e *Evaluator) filter(s *model.State, ready []string, snap runSnapshot, slots int, env Envelope) []string {
-	if env.Hold != holdNone || slots <= 0 {
-		return nil
-	}
-	localFree := env.MaxLocalSlots - snap.localBusy
-	remoteFree := env.MaxRemoteSlots - snap.remoteBusy
+// Gate is one pass's admission decision, applied a task at a time.
+type Gate struct {
+	e          *Evaluator
+	s          *model.State
+	env        Envelope
+	slots      int
+	started    int
+	localFree  int
+	remoteFree int
+	totalFree  int
+}
+
+func (e *Evaluator) newGate(s *model.State, snap runSnapshot, slots int, env Envelope) *Gate {
+	g := &Gate{e: e, s: s, env: env, slots: slots}
+	g.localFree = env.MaxLocalSlots - snap.localBusy
+	g.remoteFree = env.MaxRemoteSlots - snap.remoteBusy
 	if !env.AllowRemote {
-		remoteFree = 0
+		g.remoteFree = 0
 	}
-	totalFree := env.MaxTotalSlots - snap.localBusy - snap.remoteBusy
-	var admitted []string
-	for _, id := range ready {
-		if len(admitted) >= slots || (localFree <= 0 && remoteFree <= 0) || totalFree <= 0 {
-			break
-		}
-		if t, declared := e.tier(s, id); declared && t > env.ModelTier {
-			continue // the environment only allows a smaller model for now
-		}
-		if e.locality(s, id) == local {
-			if localFree > 0 {
-				localFree--
-				totalFree--
-				admitted = append(admitted, id)
-			}
-		} else if remoteFree > 0 {
-			remoteFree--
-			totalFree--
-			admitted = append(admitted, id)
-		}
+	g.totalFree = env.MaxTotalSlots - snap.localBusy - snap.remoteBusy
+	return g
+}
+
+// Done reports that no further task can start this pass.
+func (g *Gate) Done() bool {
+	return g.env.Hold != holdNone || g.slots <= 0 || g.started >= g.slots ||
+		(g.localFree <= 0 && g.remoteFree <= 0) || g.totalFree <= 0
+}
+
+// Try admits id if the envelope has room for it, and counts it as started when
+// it does.
+func (g *Gate) Try(id string) bool {
+	if g.Done() {
+		return false
 	}
-	return admitted
+	if t, declared := g.e.tier(g.s, id); declared && t > g.env.ModelTier {
+		return false // the environment only allows a smaller model for now
+	}
+	if g.e.locality(g.s, id) == local {
+		if g.localFree <= 0 {
+			return false
+		}
+		g.localFree--
+	} else {
+		if g.remoteFree <= 0 {
+			return false
+		}
+		g.remoteFree--
+	}
+	g.totalFree--
+	g.started++
+	return true
 }

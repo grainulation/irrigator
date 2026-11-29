@@ -5,6 +5,14 @@ release. Versioned plan and worker protocols are tracked separately from the CLI
 
 ## Unreleased
 
+### Fixed
+
+- Plan sizing no longer cuts the ready list before admission control sees it.
+  With both active, tasks the environment would not start (for example remote
+  work while the network is down) could use up every pick and block startable
+  tasks queued behind them. Admission now decides task by task while sizing
+  picks, so a refused task never uses up a pick or claims its paths.
+
 ## 1.4.1 — 2026-11-29
 
 ### Fixed

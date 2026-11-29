@@ -343,8 +343,18 @@ func Run(root string, opts model.Options) (code int, runErr error) {
 			orderReady(s, ready)
 			slots := opts.Workers - len(busy)
 			slotsBeforeSizing := slots
-			if sizing != nil {
+			// dispatchable is everything the dependency, budget and sizing gates
+			// allow; ready is what the environment lets start right now. Without
+			// admission control they are the same list.
+			dispatchable := ready
+			if sizing != nil && governor == nil {
 				ready, slots = sizing.Admit(s, ready, busy, slots, opts.Budget)
+				dispatchable = ready
+			} else if sizing != nil {
+				// Sizing's concurrency cap does not depend on which tasks are
+				// offered, so read it first and let the envelope see it.
+				_, slots = sizing.Admit(s, nil, busy, slotsBeforeSizing, opts.Budget)
+				dispatchable, _ = sizing.Admit(s, ready, busy, slotsBeforeSizing, opts.Budget)
 			}
 			if governor != nil {
 				if slots < slotsBeforeSizing {
@@ -352,15 +362,25 @@ func Run(root string, opts model.Options) (code int, runErr error) {
 				} else {
 					governor.NoteSizing(admission.Unlimited, "")
 				}
-			}
-			// dispatchable is everything the dependency, budget and sizing gates
-			// allow; ready is what the environment lets start right now. Without
-			// admission control they are the same list.
-			dispatchable := ready
-			if governor != nil {
-				var env admission.Envelope
-				ready, env = governor.Admit(s, dispatchable, busy, slots)
+				// Admission decides task by task while sizing picks, so tasks the
+				// environment will not start never use up sizing's picks and
+				// the tasks queued behind them still get their turn.
+				gate, env := governor.Gate(s, busy, slots)
 				admissionHold, minPoll = env.Hold, env.MinPoll
+				if sizing != nil {
+					ready, _ = sizing.AdmitThrough(s, ready, busy, slotsBeforeSizing, opts.Budget, gate)
+				} else {
+					var admitted []string
+					for _, id := range dispatchable {
+						if gate.Done() {
+							break
+						}
+						if gate.Try(id) {
+							admitted = append(admitted, id)
+						}
+					}
+					ready = admitted
+				}
 			}
 			for _, id := range ready {
 				if slots <= 0 {
