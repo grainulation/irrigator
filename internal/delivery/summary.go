@@ -134,18 +134,16 @@ func Summarize(root string) (summary, error) {
 	if err != nil {
 		return out, err
 	}
-	raw, err := readSummaryFile(filepath.Join(root, "state.json"), 16<<20)
-	if err != nil {
-		return out, err
-	}
-	s, err := checkpoint.DecodeState(root, raw)
+	s, err := checkpoint.DecodeStateFrom(root, func() ([]byte, error) {
+		return readSummaryFile(filepath.Join(root, "state.json"), 16<<20)
+	})
 	if err != nil {
 		return out, err
 	}
 	out = summary{Schema: "irrigator.delivery-summary/v1", RunID: s.RunID, PlanSHA256: s.PlanHash, GraphRevision: s.GraphRevision, View: graph.ProjectDelivery(root, s), Tasks: []summaryTask{}, Included: []string{}, Excluded: []string{}, Conflicts: []summaryConflict{}, Issues: []string{}}
 	out.Acceptance = out.View.Acceptance
 	var rec graph.DeliveryRecord
-	raw, err = readSummaryFile(filepath.Join(root, "delivery.json"), graph.DeliveryJournalLimit)
+	raw, err := readSummaryFile(filepath.Join(root, "delivery.json"), graph.DeliveryJournalLimit)
 	if err == nil {
 		if json.Unmarshal(raw, &rec) != nil || rec.RunID != s.RunID {
 			return out, errors.New("delivery journal does not match run")

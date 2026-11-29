@@ -138,11 +138,13 @@ func readAttemptOutput(in attemptOutputInput) (attemptOutputPage, error) {
 	}
 	// Use the regular validator on bytes read through the confined, no-symlink
 	// opener. This avoids a path-based second open of state.json.
-	stateBytes, err := readAttemptFile(filepath.Join(root, "state.json"), 64*1024*1024)
-	if err != nil {
-		return page, fmt.Errorf("cannot read run checkpoint: %w", err)
-	}
-	state, err := checkpoint.DecodeState(root, stateBytes)
+	state, err := checkpoint.DecodeStateFrom(root, func() ([]byte, error) {
+		b, e := readAttemptFile(filepath.Join(root, "state.json"), 64*1024*1024)
+		if e != nil {
+			return nil, fmt.Errorf("cannot read run checkpoint: %w", e)
+		}
+		return b, nil
+	})
 	if err != nil {
 		return page, err
 	}

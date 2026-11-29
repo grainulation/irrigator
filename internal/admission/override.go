@@ -1,9 +1,7 @@
 package admission
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 )
@@ -44,9 +42,7 @@ func (o *override) sample(_ context.Context, _ runSnapshot) Reading {
 		return r
 	}
 	var f overrideFile
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err = dec.Decode(&f); err != nil {
+	if err = decodeOne(raw, &f, true); err != nil {
 		r.probe, r.probeErr = probeFailed, "invalid override file: "+err.Error()
 		return r
 	}

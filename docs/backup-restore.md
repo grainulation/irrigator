@@ -26,8 +26,9 @@ bundle. Keep bundles private: run files may contain prompts, results, private
 context and configured credentials. No external authentication store is read and
 no secrets are redacted from run evidence.
 
-Limits are 4,096 files, 16 MiB per file, 32 MiB total payload and 64 MiB encoded
-bundle. Symlinks, hardlinks, devices, sockets and other special files are rejected.
+Limits are 200,000 files, 512 MiB per file (the checkpoint byte limit), 256 MiB total
+payload and 512 MiB encoded bundle. A run whose files add up to more than 256 MiB
+cannot be backed up with this command. Archive such a run directory yourself. Symlinks, hardlinks, devices, sockets and other special files are rejected.
 Publication uses a synchronized temporary file and atomic no-overwrite link.
 The destination parent must already exist; original paths are never overwritten.
 

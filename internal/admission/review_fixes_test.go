@@ -9,6 +9,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/grainulation/irrigator/internal/model"
 )
 
 // Regression tests for the findings of the second review pass.
@@ -347,5 +349,55 @@ func TestALateObservationNeverOverwritesANewerStatus(t *testing.T) {
 	}
 	if !strings.Contains(string(b), `"hold"`) || w.hold != HoldTransient {
 		t.Fatalf("a stale observation replaced the newer status: hold=%v %s", w.hold, b)
+	}
+}
+
+// A policy file is read whole: text after the first document must not be
+// ignored, because the ignored part could be the restriction.
+func TestAnOverrideWithTrailingDataIsRejectedNotHalfRead(t *testing.T) {
+	for name, body := range map[string]string{
+		"garbage":         `{} garbage`,
+		"second document": `{} {"hold":"permanent"}`,
+	} {
+		path := filepath.Join(t.TempDir(), "admission-override.json")
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if r := newOverride(path).sample(context.Background(), runSnapshot{}); r.probe != probeFailed {
+			t.Fatalf("%s: trailing data was accepted: probe=%v", name, r.probe)
+		}
+	}
+	good := filepath.Join(t.TempDir(), "admission-override.json")
+	if err := os.WriteFile(good, []byte("{\"max_local_slots\":1}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := newOverride(good).sample(context.Background(), runSnapshot{}); r.probe == probeFailed || r.MaxLocalSlots != 1 {
+		t.Fatalf("a valid file with a trailing newline was rejected: %+v", r)
+	}
+}
+
+// The breaker is order-sensitive, so finished attempts must reach it in a fixed
+// order whatever the map iteration order is.
+func TestFinishedAttemptsAreReportedInTaskOrder(t *testing.T) {
+	ids := []string{"t9", "t3", "t7", "t1", "t5", "t2", "t8", "t4", "t6"}
+	for run := 0; run < 30; run++ {
+		tr := newTracker()
+		s := &model.State{Tasks: map[string]*model.TaskState{}}
+		for _, id := range ids {
+			s.Tasks[id] = &model.TaskState{Status: "running", Attempt: 1}
+		}
+		tr.observe(s, time.Now(), func(string) locality { return local })
+		for _, id := range ids {
+			s.Tasks[id].Status = "verified"
+		}
+		outs := tr.observe(s, time.Now(), func(string) locality { return local })
+		for i := 1; i < len(outs); i++ {
+			if outs[i-1].task > outs[i].task {
+				t.Fatalf("outcomes out of order: %v before %v", outs[i-1].task, outs[i].task)
+			}
+		}
+		if len(outs) != len(ids) {
+			t.Fatalf("got %d outcomes, want %d", len(outs), len(ids))
+		}
 	}
 }
