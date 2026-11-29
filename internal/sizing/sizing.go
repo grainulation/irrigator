@@ -561,6 +561,22 @@ func szKey(s *model.State, tasks []model.Task, workers, resTotal int) string {
 // per-call budget (opts.Budget). Infeasible reports and exhausted capacity
 // return an empty list so the controller can block instead of spinning.
 func (g *sizingGate) Admit(s *model.State, ready []string, busy map[string]bool, slots int, capUSD float64) ([]string, int) {
+	return g.AdmitThrough(s, ready, busy, slots, capUSD, nil)
+}
+
+// gate is a further, stateful admission test that sizing consults while it
+// picks. Try is asked about a task only after sizing's own path and reservation
+// checks pass, and a true answer starts the task, so a task the gate refuses
+// never uses up a pick that a later task could have had. Done reports that the
+// gate will refuse everything else, which ends the scan early.
+type gate interface {
+	Try(id string) bool
+	Done() bool
+}
+
+// AdmitThrough is Admit with an extra gate applied to each candidate in order.
+// A nil gate admits everything sizing allows.
+func (g *sizingGate) AdmitThrough(s *model.State, ready []string, busy map[string]bool, slots int, capUSD float64, through gate) ([]string, int) {
 	tasks := s.AllTasks()
 	specs := map[string]model.Task{}
 	for _, t := range tasks {
@@ -630,7 +646,7 @@ func (g *sizingGate) Admit(s *model.State, ready []string, busy map[string]bool,
 	}
 	var out []string
 	for _, id := range ready {
-		if len(out) >= allowed {
+		if len(out) >= allowed || (through != nil && through.Done()) {
 			break
 		}
 		if res != nil {
@@ -644,6 +660,9 @@ func (g *sizingGate) Admit(s *model.State, ready []string, busy map[string]bool,
 			ok = ok && !claimed[p]
 		}
 		if !ok {
+			continue
+		}
+		if through != nil && !through.Try(id) {
 			continue
 		}
 		out = append(out, id)

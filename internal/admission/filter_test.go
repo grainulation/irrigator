@@ -175,3 +175,47 @@ func TestAdmitTotalCapBoundsLocalAndRemoteTogether(t *testing.T) {
 		t.Fatalf("admitted %v, want exactly 2 under a total cap of 2", got)
 	}
 }
+
+// A gate is asked about tasks one at a time, so a caller that applies its own
+// limit first can offer a task only when it would otherwise start it. Tasks the
+// environment refuses never use up the caller's picks.
+func TestGateLetsLocalTasksStartWhenRemoteOnesAreRefusedAheadOfThem(t *testing.T) {
+	s := newFake("net")
+	r := OpenReading("net")
+	r.allowRemote, r.severity, r.Reason = false, hard, "offline"
+	s.set(r)
+	e := filterEval(newFakeClock(), 4, s)
+	ready := []string{"r1", "r2", "r3", "l1", "l2"}
+	g, env := e.Gate(tasks(ready...), map[string]bool{}, 2)
+	if env.AllowRemote {
+		t.Fatal("the envelope should say remote is off")
+	}
+	var got []string
+	for _, id := range ready {
+		if g.Done() {
+			break
+		}
+		if g.Try(id) {
+			got = append(got, id)
+		}
+	}
+	if len(got) != 2 || got[0] != "l1" || got[1] != "l2" {
+		t.Fatalf("started %v, want the two local tasks behind the refused remote ones", got)
+	}
+}
+
+func TestGateIsDoneUnderAHoldAndOnceItsSlotsAreUsed(t *testing.T) {
+	s := newFake("power")
+	hold := OpenReading("power")
+	hold.hold = HoldTransient
+	s.set(hold)
+	e := filterEval(newFakeClock(), 4, s)
+	if g, _ := e.Gate(tasks("l1"), map[string]bool{}, 4); !g.Done() || g.Try("l1") {
+		t.Fatal("a hold must admit nothing")
+	}
+	open := filterEval(newFakeClock(), 4, newFake("s"))
+	g, _ := open.Gate(tasks("l1", "l2", "l3"), map[string]bool{}, 2)
+	if !g.Try("l1") || !g.Try("l2") || !g.Done() || g.Try("l3") {
+		t.Fatal("a gate with two slots must admit exactly two tasks")
+	}
+}
