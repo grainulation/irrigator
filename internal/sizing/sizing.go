@@ -564,19 +564,19 @@ func (g *sizingGate) Admit(s *model.State, ready []string, busy map[string]bool,
 	return g.AdmitThrough(s, ready, busy, slots, capUSD, nil)
 }
 
-// Gate is a further, stateful admission test that sizing consults while it
+// gate is a further, stateful admission test that sizing consults while it
 // picks. Try is asked about a task only after sizing's own path and reservation
 // checks pass, and a true answer starts the task, so a task the gate refuses
 // never uses up a pick that a later task could have had. Done reports that the
 // gate will refuse everything else, which ends the scan early.
-type Gate interface {
+type gate interface {
 	Try(id string) bool
 	Done() bool
 }
 
 // AdmitThrough is Admit with an extra gate applied to each candidate in order.
 // A nil gate admits everything sizing allows.
-func (g *sizingGate) AdmitThrough(s *model.State, ready []string, busy map[string]bool, slots int, capUSD float64, gate Gate) ([]string, int) {
+func (g *sizingGate) AdmitThrough(s *model.State, ready []string, busy map[string]bool, slots int, capUSD float64, through gate) ([]string, int) {
 	tasks := s.AllTasks()
 	specs := map[string]model.Task{}
 	for _, t := range tasks {
@@ -646,7 +646,7 @@ func (g *sizingGate) AdmitThrough(s *model.State, ready []string, busy map[strin
 	}
 	var out []string
 	for _, id := range ready {
-		if len(out) >= allowed || (gate != nil && gate.Done()) {
+		if len(out) >= allowed || (through != nil && through.Done()) {
 			break
 		}
 		if res != nil {
@@ -662,7 +662,7 @@ func (g *sizingGate) AdmitThrough(s *model.State, ready []string, busy map[strin
 		if !ok {
 			continue
 		}
-		if gate != nil && !gate.Try(id) {
+		if through != nil && !through.Try(id) {
 			continue
 		}
 		out = append(out, id)

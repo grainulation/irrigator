@@ -362,24 +362,17 @@ func Run(root string, opts model.Options) (code int, runErr error) {
 				} else {
 					governor.NoteSizing(admission.Unlimited, "")
 				}
-				// Admission decides task by task while sizing picks, so tasks the
-				// environment will not start never use up sizing's picks and
-				// the tasks queued behind them still get their turn.
-				gate, env := governor.Gate(s, busy, slots)
-				admissionHold, minPoll = env.Hold, env.MinPoll
 				if sizing != nil {
+					// Admission decides task by task while sizing picks, so tasks
+					// the environment will not start never use up sizing's picks
+					// and the tasks queued behind them still get their turn.
+					gate, env := governor.Gate(s, busy, slots)
+					admissionHold, minPoll = env.Hold, env.MinPoll
 					ready, _ = sizing.AdmitThrough(s, ready, busy, slotsBeforeSizing, opts.Budget, gate)
 				} else {
-					var admitted []string
-					for _, id := range dispatchable {
-						if gate.Done() {
-							break
-						}
-						if gate.Try(id) {
-							admitted = append(admitted, id)
-						}
-					}
-					ready = admitted
+					var env admission.Envelope
+					ready, env = governor.Admit(s, dispatchable, busy, slots)
+					admissionHold, minPoll = env.Hold, env.MinPoll
 				}
 			}
 			for _, id := range ready {
