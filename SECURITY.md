@@ -49,11 +49,20 @@ Irrigator makes outbound requests only to destinations the operator configures, 
 ## Local data handling
 
 - Run directories keep `state.json`, raw inputs and responses, logs, and artifacts on local disk. `gc --apply` removes only eligible obsolete per-attempt diagnostic files (`N.input.json`, `N.stdout.json`, `N.stderr.log`, including check variants) inside a valid, quiescent run, so those raw attempt inputs, outputs and error logs are not retained indefinitely; it keeps the most recent attempts, files protected by uncertain or unsettled execution state or by revision history, checkpoints, accepted artifacts and other run data, and it never reclaims Git worktrees or branches. Run data may contain prompts, source, and model output. Treat it as sensitive and do not commit it; delete or archive it yourself when you no longer need it.
+- The journaled checkpoint format keeps `checkpoint-data/` snapshots and journals with the same content as `state.json`. `irrigator storage migrate` keeps the pre-migration file as `state.json.bak`, a full copy of the run state that `gc` does not remove. Treat both as sensitive. Delete the backup yourself once you no longer need to roll back.
 - Agent worktrees and branches created by coding cells persist on disk with any uncommitted content until you remove them explicitly. They may hold source and secrets the agent touched.
 - `serve` writes `connection.json` in its directory. Keep it private; it authenticates connectors to the loopback service. The service listens only on loopback.
 - Reused provider sessions keep earlier turns in the conversation. This is bounded reuse, not isolation between unrelated tasks. Do not pool tasks that must not see each other's context.
 - The current terminal surfaces (`review`, `session`) and the `mcp` server read local run, session and workspace data. Session feeds in `.irrigator/sessions` keep agent prompts, one-line tool activity and replies, and review output may show task text, so treat them as sensitive, keep them out of version control, and do not share terminal output that contains private task text. They are not a boundary against processes running with your permissions.
 - Public plan metadata (titles, why, done-when, outcome) is displayed only when the plan opts in. Do not put secrets in it.
+
+## Admission control
+
+`--admission` is opt-in and local. It sends nothing over the network.
+
+- **Host probes.** On macOS the sensors run fixed commands (`pmset`, `sysctl`, `ioreg`, `route`) with fixed arguments, directly and never through a shell. The executable is found through `PATH`, like any other tool you run, so keep `PATH` trusted. A failed probe fails open and is shown as degraded. Other platforms report a degraded probe.
+- **Sidecar files.** `RUN/admission.json`, `RUN/admission-override.json`, a configured `signal_file` and `RUN/admission-status.json` are plain local files. Reads accept only a regular file of at most 1 MiB and never block on a pipe or device. Unknown fields in a config are rejected. An override that is present but unreadable holds admission closed. Anyone who can write the run directory can already change the run, so these files add no new boundary. Keep the run directory private.
+- **What it cannot do.** Admission only delays starting ready tasks. It does not change task bindings, touch the checkpoint, or stop work that is already running.
 
 ## Spending safety
 
