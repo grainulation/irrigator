@@ -1,6 +1,8 @@
 package admission
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -35,4 +37,21 @@ func readSidecar(path string) ([]byte, error) {
 		return nil, errors.New("file is larger than 1 MiB: " + path)
 	}
 	return raw, nil
+}
+
+// decodeOne decodes exactly one JSON document. Anything after it, such as a
+// second document or stray text, is an error: a policy file must not be
+// half-read, because the unread part could be the restriction.
+func decodeOne(raw []byte, v any, strict bool) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if strict {
+		dec.DisallowUnknownFields()
+	}
+	if err := dec.Decode(v); err != nil {
+		return err
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return errors.New("unexpected data after the JSON document")
+	}
+	return nil
 }

@@ -1,9 +1,7 @@
 package admission
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -264,9 +262,7 @@ func resolve(spec string) (config, error) {
 		return config{}, fmt.Errorf("--admission %q is neither a preset (%v) nor a readable file: %w", spec, presetNames(), err)
 	}
 	var c config
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err = dec.Decode(&c); err != nil {
+	if err = decodeOne(raw, &c, true); err != nil {
 		return config{}, fmt.Errorf("invalid admission config %s: %w", spec, err)
 	}
 	if c.Preset == "" {
@@ -330,9 +326,7 @@ func LoadRun(root, spec string, workers int, deps Deps) (*Evaluator, error) {
 			}
 			return nil, err
 		}
-		dec := json.NewDecoder(bytes.NewReader(raw))
-		dec.DisallowUnknownFields()
-		if err = dec.Decode(&cfg); err != nil {
+		if err = decodeOne(raw, &cfg, true); err != nil {
 			return nil, fmt.Errorf("invalid %s: %w", side, err)
 		}
 		if err = cfg.validate(); err != nil {

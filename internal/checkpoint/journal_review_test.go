@@ -227,3 +227,33 @@ func TestReviewNonblockingUpdateDoesNotWaitOnTheCommitCache(t *testing.T) {
 		t.Fatalf("want EWOULDBLOCK, got %v", err)
 	}
 }
+
+// A reader that took the marker just before compaction replaced the journal
+// files must read the marker again instead of reporting a healthy run broken.
+func TestDecodeStateFromReadsAgainWhenTheMarkerFilesWereReplaced(t *testing.T) {
+	root := journalFixture(t)
+	_, stale := journalMarker(t, root)
+	store := FileCheckpointStore{Root: root}
+	for i := 0; i < 300; i++ {
+		if err := store.Update(context.Background(), CheckpointUpdateOptions{}, func(s *model.State) error {
+			s.Event("note", "", map[string]any{"i": i})
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := DecodeState(root, stale); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the aged marker should name replaced files, got %v", err)
+	}
+	reads := 0
+	s, err := DecodeStateFrom(root, func() ([]byte, error) {
+		reads++
+		if reads == 1 {
+			return stale, nil
+		}
+		return os.ReadFile(filepath.Join(root, "state.json"))
+	})
+	if err != nil || s == nil || reads != 2 {
+		t.Fatalf("state=%v err=%v reads=%d, want a second read to succeed", s != nil, err, reads)
+	}
+}

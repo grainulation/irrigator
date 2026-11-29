@@ -3,6 +3,7 @@ package checkpoint
 import (
 	"errors"
 	"flag"
+	"os"
 	"path/filepath"
 
 	"github.com/grainulation/irrigator/internal/commandflags"
@@ -30,5 +31,11 @@ func StorageCLI(args []string) (int, error) {
 	if err = EnableJournal(abs); err != nil {
 		return 1, err
 	}
-	return 0, jsonio.PrintJSON(map[string]any{"run": abs, "storage": "irrigator.journal/v1", "dispatched": false, "original_backup": "state.json.bak", "older_clients": "read/mutation unsupported; use original backup only as historical evidence"})
+	// EnsureBackup accepts an existing older backup, so name the file that is
+	// really there instead of assuming the default.
+	backup := "state.json.bak"
+	if _, statErr := os.Lstat(filepath.Join(abs, backup)); statErr != nil {
+		backup = "state.v1.json.bak"
+	}
+	return 0, jsonio.PrintJSON(map[string]any{"run": abs, "storage": "irrigator.journal/v1", "dispatched": false, "original_backup": backup, "older_clients": "read/mutation unsupported; use original backup only as historical evidence"})
 }

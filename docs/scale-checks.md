@@ -8,9 +8,11 @@ we will test larger sizes as compute allows, and anyone who runs one first is
 not blocked. A larger graph runs with the same safety features (journal and
 snapshots, backup and restore, resume without re-dispatch). The controller
 prints a note that throughput, memory and restore time at that size are
-untested, in the same spirit as cost reporting, which is best effort. Two
-things still bound size: the machine, and the checkpoint byte limit (512 MiB of
-state, roughly 200,000 tasks), which fails with its own error. Swarm shapes
+untested, in the same spirit as cost reporting, which is best effort. Three
+things still bound size: the machine, the checkpoint byte limit (512 MiB of
+state, roughly 200,000 tasks), which fails with its own error, and the backup
+limit (256 MiB of run files), above which `irrigator backup` refuses the run and
+`storage migrate` refuses a plain checkpoint larger than 256 MiB. Swarm shapes
 (A×D×S) and the sizing recommendation stay at 10,000 nodes because they are only
 fitted and checked up to it. Graph capacity does not change the worker limit, provider allowance,
 maximum depth, input/output byte bounds or spending policy. Older binaries can

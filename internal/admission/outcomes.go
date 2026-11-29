@@ -1,6 +1,7 @@
 package admission
 
 import (
+	"sort"
 	"sync"
 	"time"
 
@@ -66,7 +67,15 @@ func (t *tracker) observe(s *model.State, now time.Time, locality func(id string
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	var out []outcome
-	for id, row := range s.Tasks {
+	// Map order is random and the failure breaker is order-sensitive, so visit
+	// tasks in a fixed order: the same history must give the same decision.
+	ids := make([]string, 0, len(s.Tasks))
+	for id := range s.Tasks {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		row := s.Tasks[id]
 		if row == nil {
 			continue
 		}

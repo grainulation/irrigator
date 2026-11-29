@@ -83,6 +83,26 @@ func readFileCheckpoint(root string) (*model.State, error) {
 	return readPlainCheckpoint(root, data)
 }
 
+// DecodeStateFrom decodes the checkpoint that read returns, and reads again
+// when a journal file it names has just been replaced. A reader that took the
+// marker before compaction published a new generation holds a marker whose
+// files are gone; the next read sees the current one. Callers that read the
+// marker through their own confined opener pass it as read.
+func DecodeStateFrom(root string, read func() ([]byte, error)) (*model.State, error) {
+	var err error
+	for attempt := 0; attempt < 4; attempt++ {
+		var data []byte
+		if data, err = read(); err != nil {
+			return nil, err
+		}
+		var s *model.State
+		if s, err = DecodeState(root, data); err == nil || !errors.Is(err, os.ErrNotExist) {
+			return s, err
+		}
+	}
+	return nil, err
+}
+
 // DecodeState validates checkpoint bytes using the same contract as ReadState.
 // root supplies the run location for existing recovery-receipt validation.
 // Callers that already hold a confined file handle can avoid reopening state.json.

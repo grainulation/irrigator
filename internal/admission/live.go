@@ -1,8 +1,6 @@
 package admission
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -41,8 +39,7 @@ func readLive(root string) (Status, bool) {
 		return Status{}, false
 	}
 	var st Status
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	if err = dec.Decode(&st); err != nil || st.Schema != "irrigator.admission-status/v1" {
+	if err = decodeOne(raw, &st, false); err != nil || st.Schema != "irrigator.admission-status/v1" {
 		return Status{}, false
 	}
 	return st, true

@@ -5,6 +5,19 @@ release. Versioned plan and worker protocols are tracked separately from the CLI
 
 ## Unreleased
 
+### Fixed
+
+- An admission override, config or signal file with text after its JSON document
+  is now rejected instead of being half-read. A trailing second document could
+  previously turn a hold into an unrestricted override.
+- The failure breaker now sees finished attempts in a fixed task order. Map
+  iteration order could previously tip its rate across the threshold.
+- Delivery summary, limit diagnostics and `attempt_output` read the run again
+  when journal compaction replaces the files between their read of the marker and
+  the decode, instead of reporting a healthy run as broken.
+- `storage migrate` names the backup file that exists. The backup guide states the
+  real limits (200,000 files, 256 MiB total payload).
+
 ## 1.4.0 — 2026-11-28
 
 ### Added

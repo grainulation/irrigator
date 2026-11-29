@@ -126,11 +126,10 @@ func DiagnoseLimit(root, task string, attempt int, now time.Time) (limitAdvisory
 	if err != nil {
 		return result, err
 	}
-	raw, _, err := readLimitSource(filepath.Join(root, "state.json"), 16<<20)
-	if err != nil {
-		return result, err
-	}
-	s, err := checkpoint.DecodeState(root, raw)
+	s, err := checkpoint.DecodeStateFrom(root, func() ([]byte, error) {
+		raw, _, err := readLimitSource(filepath.Join(root, "state.json"), 16<<20)
+		return raw, err
+	})
 	if err != nil {
 		return result, err
 	}
