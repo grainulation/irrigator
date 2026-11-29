@@ -5,6 +5,8 @@ release. Versioned plan and worker protocols are tracked separately from the CLI
 
 ## Unreleased
 
+## 1.4.2 — 2026-11-29
+
 ### Fixed
 
 - Plan sizing no longer cuts the ready list before admission control sees it.
