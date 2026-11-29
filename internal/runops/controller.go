@@ -347,14 +347,14 @@ func Run(root string, opts model.Options) (code int, runErr error) {
 			// allow; ready is what the environment lets start right now. Without
 			// admission control they are the same list.
 			dispatchable := ready
-			if sizing != nil && governor == nil {
-				ready, slots = sizing.Admit(s, ready, busy, slots, opts.Budget)
-				dispatchable = ready
-			} else if sizing != nil {
-				// Sizing's concurrency cap does not depend on which tasks are
-				// offered, so read it first and let the envelope see it.
-				_, slots = sizing.Admit(s, nil, busy, slotsBeforeSizing, opts.Budget)
-				dispatchable, _ = sizing.Admit(s, ready, busy, slotsBeforeSizing, opts.Budget)
+			if sizing != nil {
+				// dispatchable is what sizing allows on its own. Its concurrency
+				// cap does not depend on which tasks are offered, so the envelope
+				// can see it before it decides.
+				dispatchable, slots = sizing.Admit(s, ready, busy, slots, opts.Budget)
+				if governor == nil {
+					ready = dispatchable
+				}
 			}
 			if governor != nil {
 				if slots < slotsBeforeSizing {
