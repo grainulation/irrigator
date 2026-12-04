@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -134,7 +135,7 @@ func TestMCPListRunsAndStatus(t *testing.T) {
 		t.Fatalf("runs: %v", out)
 	}
 	row := list[0].(map[string]any)
-	if row["name"] != "alpha" || row["path"] != a || row["verified"] != float64(1) || row["total"] != float64(2) || row["control"] == "" {
+	if row["name"] != "alpha" || row["path"] != a || row["verified"] != json.Number("1") || row["total"] != json.Number("2") || row["control"] == "" {
 		t.Fatalf("run row: %v", row)
 	}
 	// A run name resolves under --runs.
@@ -147,7 +148,7 @@ func TestMCPListRunsAndStatus(t *testing.T) {
 		t.Fatalf("cells: %v", cells)
 	}
 	b := cells[1].(map[string]any)
-	if b["status"] != "failed" || b["attempts"] != float64(2) || len(b["error"].(string)) > mcpserver.McpErrorCap+100 {
+	if b["status"] != "failed" || b["attempts"] != json.Number("2") || len(b["error"].(string)) > mcpserver.McpErrorCap+100 {
 		t.Fatalf("cell b: %v", b)
 	}
 	// An explicit path works without any --runs root.
@@ -172,15 +173,15 @@ func TestMCPRunLogsSinceAndLimit(t *testing.T) {
 	cs := mcpConnect(t, mcpserver.McpConfig{Workspace: t.TempDir()})
 	out, _ := mcpMustCall(t, cs, "run_logs", map[string]any{"run": root, "limit": 2})
 	events := out["events"].([]any)
-	if len(events) != 2 || out["next_since"] != float64(2) || out["more"] != true || out["total"] != float64(total) {
+	if len(events) != 2 || out["next_since"] != json.Number("2") || out["more"] != true || out["total"] != json.Number(strconv.Itoa(total)) {
 		t.Fatalf("first page: %v", out)
 	}
 	first := events[0].(map[string]any)
-	if first["seq"] != float64(1) || first["event"].(map[string]any)["kind"] == "" {
+	if first["seq"] != json.Number("1") || first["event"].(map[string]any)["kind"] == "" {
 		t.Fatalf("event shape: %v", first)
 	}
 	out, _ = mcpMustCall(t, cs, "run_logs", map[string]any{"run": root, "since": 2})
-	if len(out["events"].([]any)) != total-2 || out["more"] != false || out["next_since"] != float64(total) {
+	if len(out["events"].([]any)) != total-2 || out["more"] != false || out["next_since"] != json.Number(strconv.Itoa(total)) {
 		t.Fatalf("second page: %v", out)
 	}
 	if _, _, errText := mcpCall(t, cs, "run_logs", map[string]any{"run": root, "cell": "nope"}); !strings.Contains(errText, "unknown cell") {
@@ -255,7 +256,7 @@ func TestMCPValidatePlan(t *testing.T) {
 	}
 	cs := mcpConnect(t, mcpserver.McpConfig{Workspace: dir})
 	out, _ := mcpMustCall(t, cs, "validate_plan", map[string]any{"path": "plan.json"})
-	if out["valid"] != true || out["tasks"] != float64(1) {
+	if out["valid"] != true || out["tasks"] != json.Number("1") {
 		t.Fatalf("file plan: %v", out)
 	}
 	out, _ = mcpMustCall(t, cs, "validate_plan", map[string]any{"json": string(raw)})
