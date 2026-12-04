@@ -143,7 +143,7 @@ func TestMCPRunStatusAndInspectCellLastActivity(t *testing.T) {
 	if !ok {
 		t.Fatalf("run_status cell a missing last_activity: %v", cellA)
 	}
-	if actA["attempt"] != float64(2) || actA["line"] != `provider streaming \e[33mchunk 7\a` || actA["truncated"] != false || actA["updated_at"] == "" {
+	if actA["attempt"] != json.Number("2") || actA["line"] != `provider streaming \e[33mchunk 7\a` || actA["truncated"] != false || actA["updated_at"] == "" {
 		t.Fatalf("unexpected run_status last_activity: %+v", actA)
 	}
 	if _, exists := cellB["last_activity"]; exists {
