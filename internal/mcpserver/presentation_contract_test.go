@@ -165,7 +165,7 @@ func TestMCPRunStatusReportsEarlyErrorTruncationAndKeepsUsage(t *testing.T) {
 		if text := cell["error"].(string); len(text) > McpErrorCap || !strings.Contains(text, "bytes shown]") {
 			t.Fatalf("error cap or notice lost: %q", text)
 		}
-		if cell["usage"].(map[string]any)["total_tokens"] != float64(18) || out["cost"].(map[string]any)["tokens"].(map[string]any)["total_tokens"] != float64(18) {
+		if cell["usage"].(map[string]any)["total_tokens"] != json.Number("18") || out["cost"].(map[string]any)["tokens"].(map[string]any)["total_tokens"] != json.Number("18") {
 			t.Fatalf("numeric usage contract changed: %#v", out)
 		}
 		if !strings.Contains(result.Content[0].(*mcp.TextContent).Text, `see "truncated"`) {
