@@ -11,7 +11,7 @@
     "test": "node --test 'test/*.test.mjs'"
   },
   "dependencies": {
-    "@agentclientprotocol/claude-agent-acp": "0.112.0",
+    "@agentclientprotocol/claude-agent-acp": "0.114.0",
     "@agentclientprotocol/sdk": "2.12.0"
   }
 }
